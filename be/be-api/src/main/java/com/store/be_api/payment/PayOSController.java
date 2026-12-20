@@ -1,7 +1,6 @@
 package com.store.be_api.payment;
 
 import java.util.Map;
-import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -26,10 +25,9 @@ public class PayOSController {
     }
 
     @PostMapping("/confirm/{payosOrderCode}")
-    public ResponseEntity<Map<String, Object>> confirm(
+    public PayOSCheckoutService.Confirmation confirm(
             Authentication authentication,
             @PathVariable Long payosOrderCode) {
-        UUID orderId = payOSCheckoutService.confirmSuccessfulPayment(authentication, payosOrderCode);
-        return ResponseEntity.ok(Map.of("success", true, "orderId", orderId.toString()));
+        return payOSCheckoutService.confirmSuccessfulPayment(authentication, payosOrderCode);
     }
 }

@@ -18,6 +18,7 @@ public class OrderResponse {
     private String orderCode;
     private String couponCode;
     private OrderStatus status;
+    private com.store.be_api.order.PaymentStatus paymentStatus;
     private double subtotal;
     private double discountAmount;
     private double shippingFee;

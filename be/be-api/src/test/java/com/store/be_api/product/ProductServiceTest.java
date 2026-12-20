@@ -30,6 +30,9 @@ class ProductServiceTest {
     @Mock
     private ObjectMapper objectMapper;
 
+    @Mock
+    private com.store.be_api.review.ReviewService reviewService;
+
     @InjectMocks
     private ProductService productService;
 

@@ -71,8 +71,9 @@ public class OrderController {
     @PatchMapping("/admin/{orderId}/status")
     @PreAuthorize("hasRole('ADMIN')")
     public AdminOrderResponse updateAdminOrderStatus(
+            Authentication authentication,
             @PathVariable UUID orderId,
             @RequestBody AdminUpdateOrderStatusRequest request) {
-        return orderService.updateAdminOrderStatus(orderId, request);
+        return orderService.updateAdminOrderStatus(authentication, orderId, request);
     }
 }

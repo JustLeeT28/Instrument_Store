@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { confirmPayosPayment, fetchOrders, type Order, type OrderStatus } from '../services/orders';
+import { confirmPayosPayment, fetchOrders, PAYMENT_LABELS, type Order, type OrderStatus, type PaymentConfirmation } from '../services/orders';
 import { isAuthenticated } from '../services/auth';
 
 const formatCurrency = (value: number) =>
@@ -20,6 +20,7 @@ const formatDate = (dateStr: string) => {
 };
 
 const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: string }> = {
+  pending_payment: { label: 'Chờ thanh toán', class: 'bg-slate-50 text-slate-700 border-slate-200', icon: 'schedule' },
   preparing: {
     label: 'Chuẩn bị hàng',
     class: 'bg-amber-50 text-amber-700 border-amber-100',
@@ -44,6 +45,7 @@ const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: s
 
 const FILTER_TABS = [
   { key: 'all', label: 'Tất cả đơn' },
+  { key: 'pending_payment', label: 'Chờ thanh toán' },
   { key: 'preparing', label: 'Chuẩn bị hàng' },
   { key: 'shipping', label: 'Đang vận chuyển' },
   { key: 'delivered', label: 'Đã giao' },
@@ -70,11 +72,16 @@ export const OrderHistoryPage = () => {
   const [page, setPage] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
 
+  const [retry, setRetry] = useState(0);
+  const [verification, setVerification] = useState<{
+    code: string;
+    status: PaymentConfirmation['status'] | 'ERROR';
+  } | null>(null);
   const payosOrderCode = useMemo(() => {
     const params = new URLSearchParams(location.search);
-    const payment = params.get('payment');
-    const code = params.get('orderCode');
-    return payment === 'success' && code ? code : null;
+    if (!['success', 'cancelled'].includes(params.get('payment') ?? '')) return null;
+    // Older return URLs may contain both a display code and the numeric PayOS code.
+    return params.getAll('orderCode').find(code => /^\d{1,18}$/.test(code)) ?? '';
   }, [location.search]);
 
   useEffect(() => {
@@ -90,7 +97,17 @@ export const OrderHistoryPage = () => {
         setError('');
         setLoading(true);
         if (payosOrderCode) {
-          await confirmPayosPayment(payosOrderCode);
+          setVerification(null);
+          try {
+            const result = await confirmPayosPayment(payosOrderCode);
+            if (!mounted) return;
+            const status = result.status === 'COMPLETED' && (!result.success || !result.orderId)
+              ? 'ERROR' : result.status;
+            setVerification({ code: payosOrderCode, status });
+          } catch {
+            if (!mounted) return;
+            setVerification({ code: payosOrderCode, status: 'ERROR' });
+          }
         }
         const data = await fetchOrders(1, 10);
         if (!mounted) return;
@@ -107,7 +124,7 @@ export const OrderHistoryPage = () => {
 
     load();
     return () => { mounted = false; };
-  }, [payosOrderCode]);
+  }, [payosOrderCode, retry]);
 
   const handleLoadMore = async () => {
     try {
@@ -130,33 +147,15 @@ export const OrderHistoryPage = () => {
     : orders.filter((o) => o.status === activeTab);
 
   const displayedCount = filteredOrders.length;
-  const paymentNotice = useMemo(() => {
-    const params = new URLSearchParams(location.search);
-    const payment = params.get('payment');
-    const orderCode = params.get('orderCode');
-
-    if (payment === 'success') {
-      return {
-        tone: 'success' as const,
-        title: 'Thanh toán thành công',
-        message: orderCode
-          ? `Đơn hàng ${orderCode} đang được xác nhận.`
-          : 'Đơn hàng của bạn đang được xác nhận.',
-      };
-    }
-
-    if (payment === 'cancelled') {
-      return {
-        tone: 'info' as const,
-        title: 'Đã quay lại từ PayOS',
-        message: orderCode
-          ? `Thanh toán cho đơn hàng ${orderCode} chưa hoàn tất.`
-          : 'Thanh toán chưa hoàn tất.',
-      };
-    }
-
-    return null;
-  }, [location.search]);
+  const paymentStatus = payosOrderCode === '' ? 'ERROR'
+    : verification?.code === payosOrderCode ? verification.status : 'CHECKING';
+  const paymentNotice = payosOrderCode === null ? null : {
+    CHECKING: { title: 'Đang xác minh thanh toán', message: 'Vui lòng chờ phản hồi từ PayOS.' },
+    COMPLETED: { title: 'Thanh toán thành công', message: 'Cửa hàng đã ghi nhận đơn hàng của bạn.' },
+    CANCELLED: { title: 'Giao dịch đã hủy hoặc hết hạn', message: 'Bạn có thể quay lại giỏ hàng để đặt lại.' },
+    PENDING: { title: 'Đang chờ thanh toán', message: 'Nếu đã chuyển tiền, vui lòng kiểm tra lại sau ít phút.' },
+    ERROR: { title: 'Chưa thể xác minh thanh toán', message: 'Nếu đã chuyển tiền, đừng thanh toán lại. Hãy kiểm tra lịch sử đơn hàng hoặc liên hệ cửa hàng.' },
+  }[paymentStatus];
 
   if (!isAuthenticated()) {
     return (
@@ -211,13 +210,18 @@ export const OrderHistoryPage = () => {
         {paymentNotice && (
           <div
             className={`mb-8 rounded-2xl border px-4 py-3 text-sm ${
-              paymentNotice.tone === 'success'
+              paymentStatus === 'COMPLETED'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                 : 'border-sky-200 bg-sky-50 text-sky-800'
             }`}
           >
             <p className="font-semibold">{paymentNotice.title}</p>
-            <p className="mt-1">{paymentNotice.message}</p>
+            <p className="mt-1" role="status">{paymentNotice.message}</p>
+            {payosOrderCode && (paymentStatus === 'PENDING' || paymentStatus === 'ERROR') && (
+              <button type="button" className="mt-2 font-semibold underline" onClick={() => setRetry(n => n + 1)}>
+                Kiểm tra lại
+              </button>
+            )}
           </div>
         )}
 
@@ -307,6 +311,7 @@ export const OrderHistoryPage = () => {
                           <p className="text-base font-semibold text-slate-900 mt-1">
                             {order.paymentMethod || 'Chưa xác định'}
                           </p>
+                          <p className="text-sm text-slate-600">{PAYMENT_LABELS[order.paymentStatus]}</p>
                         </div>
                       </div>
 

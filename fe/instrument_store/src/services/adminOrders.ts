@@ -1,5 +1,5 @@
 import { API_BASE } from './api';
-import type { OrderStatus } from './orders';
+import type { OrderStatus, PaymentStatus } from './orders';
 
 export type AdminOrder = {
   id: string;
@@ -7,6 +7,8 @@ export type AdminOrder = {
   customerName: string | null;
   customerEmail: string | null;
   status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  allowedStatuses: OrderStatus[];
   subtotal: number;
   discountAmount: number;
   shippingFee: number;

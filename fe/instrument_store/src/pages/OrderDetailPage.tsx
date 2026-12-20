@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { fetchOrderById, type Order, type OrderStatus } from '../services/orders';
+import { fetchOrderById, PAYMENT_LABELS, type Order, type OrderStatus } from '../services/orders';
 import { isAuthenticated } from '../services/auth';
 
 const formatCurrency = (value: number) =>
@@ -22,6 +22,7 @@ const formatDate = (dateStr: string) => {
 };
 
 const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: string }> = {
+  pending_payment: { label: 'Chờ thanh toán', class: 'bg-slate-50 text-slate-700 border-slate-200', icon: 'schedule' },
   preparing: {
     label: 'Chuẩn bị hàng',
     class: 'bg-amber-50 text-amber-700 border-amber-100',
@@ -228,6 +229,7 @@ export const OrderDetailPage = () => {
               <div className="text-right">
                 <p className="text-[12px] font-semibold uppercase tracking-[0.2em] text-slate-500">Phương thức thanh toán</p>
                 <p className="text-base font-semibold text-slate-900 mt-1">{order.paymentMethod || 'Chưa xác định'}</p>
+                <p className="text-sm text-slate-600">{PAYMENT_LABELS[order.paymentStatus]}</p>
               </div>
             </div>
 

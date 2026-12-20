@@ -4,9 +4,10 @@ import {
   updateAdminOrderStatus,
   type AdminOrder,
 } from '../../services/adminOrders';
-import type { OrderStatus } from '../../services/orders';
+import { PAYMENT_LABELS, type OrderStatus } from '../../services/orders';
 
 const STATUS_OPTIONS: Array<{ value: OrderStatus; label: string }> = [
+  { value: 'pending_payment', label: 'Chờ thanh toán' },
   { value: 'preparing', label: 'Chuẩn bị hàng' },
   { value: 'shipping', label: 'Đang vận chuyển' },
   { value: 'delivered', label: 'Đã giao hàng' },
@@ -14,6 +15,7 @@ const STATUS_OPTIONS: Array<{ value: OrderStatus; label: string }> = [
 ];
 
 const STATUS_BADGE: Record<OrderStatus, string> = {
+  pending_payment: 'bg-slate-100 text-slate-700',
   preparing: 'bg-amber-50 text-amber-700',
   shipping: 'bg-indigo-50 text-indigo-700',
   delivered: 'bg-emerald-50 text-emerald-700',
@@ -53,12 +55,10 @@ export function OrderManagement() {
   useEffect(() => {
     let mounted = true;
 
-    setLoading(true);
     fetchAdminOrders(1, 50)
       .then((data) => {
         if (!mounted) return;
-      setOrders(data.orders);
-      setDraftStatuses(Object.fromEntries(data.orders.map((order) => [order.id, order.status])));
+        setOrders(data.orders);
         setError(null);
       })
       .catch((err) => {
@@ -81,7 +81,7 @@ export function OrderManagement() {
       result[order.status] += 1;
       return result;
     },
-      { total: 0, preparing: 0, shipping: 0, delivered: 0, cancelled: 0 }
+      { total: 0, pending_payment: 0, preparing: 0, shipping: 0, delivered: 0, cancelled: 0 }
     );
   }, [orders]);
 
@@ -101,6 +101,9 @@ export function OrderManagement() {
   async function handleSave(order: AdminOrder) {
     const nextStatus = draftStatuses[order.id] ?? order.status;
     if (nextStatus === order.status) return;
+    if (nextStatus === 'cancelled' && !window.confirm(
+      'Hủy đơn ' + order.orderCode + '? Bạn cần hoàn tiền, hoàn kho và kiểm tra voucher thủ công.'
+    )) return;
 
     setSavingId(order.id);
     setError(null);
@@ -199,7 +202,7 @@ export function OrderManagement() {
                   <tr key={order.id} className="transition hover:bg-slate-50/70">
                     <td className="px-5 py-4">
                       <p className="font-semibold text-slate-950">#{order.orderCode}</p>
-                      <p className="text-xs text-slate-500">{order.paymentMethod || 'Chua xac dinh'}</p>
+                      <p className="text-xs text-slate-500">{order.paymentMethod || 'Chưa xác định'} · {PAYMENT_LABELS[order.paymentStatus]}</p>
                     </td>
                     <td className="px-5 py-4">
                       <div>
@@ -227,10 +230,12 @@ export function OrderManagement() {
                               [order.id]: event.target.value as OrderStatus,
                             }))
                           }
-                          disabled={isSaving}
+                          aria-label={`Trạng thái đơn ${order.orderCode}`}
+                          disabled={isSaving || !order.allowedStatuses?.length}
                           className="rounded-md border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {STATUS_OPTIONS.map((option) => (
+                          {STATUS_OPTIONS.filter(option => option.value === order.status ||
+                            order.allowedStatuses?.includes(option.value)).map((option) => (
                             <option key={option.value} value={option.value}>
                               {option.label}
                             </option>
@@ -241,7 +246,7 @@ export function OrderManagement() {
                           disabled={isSaving || currentDraft === order.status}
                           className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          {isSaving ? 'Dang luu...' : 'Luu'}
+                          {isSaving ? 'Đang lưu...' : 'Lưu'}
                         </button>
                       </div>
                     </td>

@@ -44,6 +44,20 @@ public class Order {
     @Builder.Default
     private OrderStatus status = OrderStatus.PREPARING;
 
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "payment_status", nullable = false, length = 24)
+    @Builder.Default
+    private PaymentStatus paymentStatus = PaymentStatus.REVIEW_REQUIRED;
+
+    public List<OrderStatus> allowedAdminStatuses() {
+        if (paymentStatus != PaymentStatus.PAID) return List.of();
+        return switch (status) {
+            case PREPARING -> List.of(OrderStatus.SHIPPING, OrderStatus.CANCELLED);
+            case SHIPPING -> List.of(OrderStatus.DELIVERED);
+            case PENDING_PAYMENT, DELIVERED, CANCELLED -> List.of();
+        };
+    }
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 

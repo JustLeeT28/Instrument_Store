@@ -1,6 +1,16 @@
 import { API_BASE } from './api';
 
-export type OrderStatus = 'preparing' | 'shipping' | 'delivered' | 'cancelled';
+export type OrderStatus = 'pending_payment' | 'preparing' | 'shipping' | 'delivered' | 'cancelled';
+
+export const PAYMENT_LABELS = {
+  PENDING: 'Chờ thanh toán',
+  PAID: 'Đã thanh toán',
+  REVIEW_REQUIRED: 'Cần đối soát',
+  CANCELLED: 'Đã hủy thanh toán',
+  REFUND_PENDING: 'Chờ hoàn tiền',
+  REFUNDED: 'Đã hoàn tiền',
+} as const;
+export type PaymentStatus = keyof typeof PAYMENT_LABELS;
 
 export type OrderItem = {
   id: string;
@@ -17,6 +27,7 @@ export type Order = {
   orderCode: string;
   couponCode?: string | null;
   status: OrderStatus;
+  paymentStatus: PaymentStatus;
   subtotal: number;
   discountAmount: number;
   shippingFee: number;
@@ -97,7 +108,11 @@ export async function checkout(productIds: string[], couponCode?: string): Promi
   return res.json();
 }
 
-export async function confirmPayosPayment(payosOrderCode: string): Promise<{ success: boolean; orderId: string }> {
+export type PaymentConfirmation =
+  | { success: true; status: 'COMPLETED'; orderId: string }
+  | { success: false; status: 'PENDING' | 'CANCELLED'; orderId: null };
+
+export async function confirmPayosPayment(payosOrderCode: string): Promise<PaymentConfirmation> {
   const res = await fetch(`${API_BASE}/payments/payos/confirm/${encodeURIComponent(payosOrderCode)}`, {
     method: 'POST',
     headers: getAuthHeaders(),

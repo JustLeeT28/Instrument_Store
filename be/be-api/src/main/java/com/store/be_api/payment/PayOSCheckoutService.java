@@ -11,9 +11,11 @@ import com.store.be_api.order.Order;
 import com.store.be_api.order.OrderItem;
 import com.store.be_api.order.OrderRepository;
 import com.store.be_api.order.OrderStatus;
+import com.store.be_api.order.OrderStatusHistory;
+import com.store.be_api.order.OrderStatusHistoryRepository;
+import com.store.be_api.order.PaymentStatus;
 import com.store.be_api.order.dto.CheckoutResponse;
 import com.store.be_api.product.Product;
-import com.store.be_api.product.ProductImage;
 import com.store.be_api.product.ProductRepository;
 import com.store.be_api.user.User;
 import com.store.be_api.user.UserRepository;
@@ -23,7 +25,6 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,14 +36,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class PayOSCheckoutService {
 
+    private final TransactionTemplate transactions;
     private final CartService cartService;
     private final CouponRepository couponRepository;
     private final OrderRepository orderRepository;
+    private final OrderStatusHistoryRepository history;
     private final PaymentSessionRepository paymentSessionRepository;
     private final PayOSService payOSService;
     private final PayOSProperties payOSProperties;
@@ -51,18 +55,22 @@ public class PayOSCheckoutService {
     private final ObjectMapper objectMapper;
 
     public PayOSCheckoutService(
+            TransactionTemplate transactions,
             CartService cartService,
             CouponRepository couponRepository,
             OrderRepository orderRepository,
+            OrderStatusHistoryRepository history,
             PaymentSessionRepository paymentSessionRepository,
             PayOSService payOSService,
             PayOSProperties payOSProperties,
             ProductRepository productRepository,
             UserRepository userRepository,
             ObjectMapper objectMapper) {
+        this.transactions = transactions;
         this.cartService = cartService;
         this.couponRepository = couponRepository;
         this.orderRepository = orderRepository;
+        this.history = history;
         this.paymentSessionRepository = paymentSessionRepository;
         this.payOSService = payOSService;
         this.payOSProperties = payOSProperties;
@@ -106,7 +114,7 @@ public class PayOSCheckoutService {
                         "San pham \"" + product.getName() + "\" khong du hang (con " + product.getStockQty() + ")");
             }
 
-            BigDecimal unitPrice = BigDecimal.valueOf(cartItem.getProduct().getPrice());
+            BigDecimal unitPrice = product.getBasePrice();
             BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(cartItem.getQuantity()));
             subtotal = subtotal.add(lineTotal);
 
@@ -123,12 +131,14 @@ public class PayOSCheckoutService {
 
         Coupon coupon = resolveCoupon(couponCode, subtotal);
         BigDecimal discountAmount = coupon != null ? calculateDiscountAmount(subtotal, coupon) : BigDecimal.ZERO;
-        BigDecimal total = subtotal.subtract(discountAmount);
+        BigDecimal total = subtotal.subtract(discountAmount).setScale(0, RoundingMode.HALF_UP);
+        if (total.signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số tiền PayOS phải lớn hơn 0");
+        }
+        discountAmount = subtotal.subtract(total);
 
         UUID sessionId = UUID.randomUUID();
         long payosOrderCode = generatePayOSOrderCode(sessionId);
-        String returnUrl = payOSProperties.getFrontendBaseUrl() + "/orders?payment=success&orderCode=" + payosOrderCode;
-        String cancelUrl = payOSProperties.getFrontendBaseUrl() + "/orders?payment=cancelled&orderCode=" + payosOrderCode;
 
         Order transientOrder = Order.builder()
                 .id(sessionId)
@@ -179,7 +189,6 @@ public class PayOSCheckoutService {
                 .build();
     }
 
-    @Transactional
     public void handleWebhook(PayOSWebhookRequest request) {
         if (request == null || request.getData() == null || request.getSignature() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Du lieu webhook khong hop le");
@@ -189,66 +198,87 @@ public class PayOSCheckoutService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chu ky webhook khong hop le");
         }
 
-        Long payosOrderCode = request.getData().getOrderCode();
-        if (payosOrderCode == null) {
-            return;
+        var data = request.getData();
+        if (data.getOrderCode() == null || data.getAmount() == null || !"VND".equals(data.getCurrency())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dữ liệu thanh toán không hợp lệ");
         }
-
-        PaymentSession session = paymentSessionRepository.findByPayosOrderCode(payosOrderCode).orElse(null);
-        if (session == null || session.getStatus() == PaymentSessionStatus.COMPLETED) {
-            return;
+        if (!Boolean.TRUE.equals(request.getSuccess()) || !"00".equals(data.getCode())) {
+            return; // A failed notification alone cannot cancel a payment.
         }
-
-        boolean success = Boolean.TRUE.equals(request.getSuccess()) && "00".equals(request.getData().getCode());
-        if (!success) {
-            session.setStatus(PaymentSessionStatus.CANCELLED);
-            paymentSessionRepository.save(session);
-            return;
-        }
-
-        List<PaymentSessionItemSnapshot> snapshots = readSnapshots(session.getItemsJson());
-        List<UUID> productIds = readProductIds(session.getProductIdsJson());
-
-        if (productIds.isEmpty() || snapshots.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Session thanh toan khong hop le");
-        }
-
-        Order order = createOrderFromSession(session, snapshots);
-        session.setStatus(PaymentSessionStatus.COMPLETED);
-        session.setCompletedOrderId(order.getId());
-        paymentSessionRepository.save(session);
+        paymentSessionRepository.findSummaryByPayosOrderCode(data.getOrderCode()).ifPresent(summary -> {
+            if (data.getAmount() != PayOSService.toAmount(summary.getTotal())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Số tiền webhook không khớp");
+            }
+            var result = verify(data.getOrderCode(), summary);
+            if (!result.success()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Chờ đối soát PayOS");
+            }
+        });
     }
 
-    @Transactional
-    public UUID confirmSuccessfulPayment(Authentication authentication, Long payosOrderCode) {
-        if (payosOrderCode == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PayOS order code is required");
+    public record Confirmation(boolean success, PaymentSessionStatus status, UUID orderId) {}
+
+    public Confirmation confirmSuccessfulPayment(Authentication authentication, Long code) {
+        User user = getAuthenticatedUser(authentication);
+        var summary = paymentSessionRepository.findSummaryByPayosOrderCode(code)
+                .filter(s -> user.getId().equals(s.getUserId()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch"));
+        return verify(code, summary);
+    }
+
+    private Confirmation verify(long code, PaymentSessionRepository.Summary summary) {
+        if (summary.getStatus() == PaymentSessionStatus.COMPLETED) {
+            return completed(summary.getCompletedOrderId());
         }
 
-        PaymentSession session = paymentSessionRepository.findByPayosOrderCode(payosOrderCode)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment session not found"));
+        // Do not hold a database lock during the network request.
+        var details = payOSService.getPayment(code);
+        long expected = PayOSService.toAmount(summary.getTotal());
+        if (expected <= 0 || details.orderCode() != code || details.amount() != expected) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Giao dịch PayOS không khớp");
+        }
+        boolean paid = "PAID".equals(details.status());
+        boolean cancelled = "CANCELLED".equals(details.status()) || "EXPIRED".equals(details.status());
+        if (!paid && !cancelled) {
+            return new Confirmation(false, PaymentSessionStatus.PENDING, null);
+        }
+        if (details.amountPaid() != (paid ? expected : 0) || details.amountRemaining() != (paid ? 0 : expected)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cần đối soát số tiền PayOS");
+        }
 
-        if (authentication != null && authentication.getName() != null) {
-            User currentUser = getAuthenticatedUser(authentication);
-            if (session.getUser() == null || !session.getUser().getId().equals(currentUser.getId())) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
+        return transactions.execute(tx -> {
+            PaymentSession session = paymentSessionRepository.lockByPayosOrderCode(code)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch"));
+            if (!summary.getUserId().equals(session.getUser().getId())
+                    || expected != PayOSService.toAmount(session.getTotal())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Phiên thanh toán đã thay đổi");
             }
-        }
+            if (session.getStatus() == PaymentSessionStatus.COMPLETED) {
+                return completed(session.getCompletedOrderId());
+            }
+            if (cancelled) {
+                session.setStatus(PaymentSessionStatus.CANCELLED);
+                return new Confirmation(false, PaymentSessionStatus.CANCELLED, null);
+            }
+            if (session.getStatus() != PaymentSessionStatus.PENDING) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Giao dịch cần đối soát");
+            }
+            var items = readSnapshots(session.getItemsJson());
+            if (items.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Thiếu sản phẩm trong giao dịch");
+            }
+            Order order = createOrderFromSession(session, items);
+            session.setCompletedOrderId(order.getId());
+            session.setStatus(PaymentSessionStatus.COMPLETED);
+            return completed(order.getId());
+        });
+    }
 
-        if (session.getStatus() == PaymentSessionStatus.COMPLETED && session.getCompletedOrderId() != null) {
-            return session.getCompletedOrderId();
+    private Confirmation completed(UUID orderId) {
+        if (orderId == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Giao dịch thiếu đơn hàng");
         }
-
-        if (session.getStatus() == PaymentSessionStatus.CANCELLED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment was cancelled");
-        }
-
-        List<PaymentSessionItemSnapshot> snapshots = readSnapshots(session.getItemsJson());
-        Order order = createOrderFromSession(session, snapshots);
-        session.setStatus(PaymentSessionStatus.COMPLETED);
-        session.setCompletedOrderId(order.getId());
-        paymentSessionRepository.save(session);
-        return order.getId();
+        return new Confirmation(true, PaymentSessionStatus.COMPLETED, orderId);
     }
 
     private Order createOrderFromSession(PaymentSession session, List<PaymentSessionItemSnapshot> snapshots) {
@@ -258,6 +288,8 @@ public class PayOSCheckoutService {
         Order order = Order.builder()
                 .id(UUID.randomUUID())
                 .user(user)
+                .payosOrderCode(session.getPayosOrderCode())
+                .paymentStatus(PaymentStatus.PAID)
                 .orderCode(buildOrderCode())
                 .status(OrderStatus.PREPARING)
                 .paymentMethod("PAYOS")
@@ -298,6 +330,7 @@ public class PayOSCheckoutService {
         order.setCreatedAt(now);
         order.setUpdatedAt(now);
         orderRepository.save(order);
+        history.save(new OrderStatusHistory(order, null, null, "PAYOS"));
 
         if (session.getCouponId() != null) {
             couponRepository.findById(session.getCouponId()).ifPresent(coupon -> {
@@ -314,7 +347,7 @@ public class PayOSCheckoutService {
     }
 
     private User getAuthenticatedUser(Authentication authentication) {
-        if (authentication == null || authentication.getName() == null) {
+        if (authentication == null || !authentication.isAuthenticated() || authentication.getName() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Vui long dang nhap");
         }
         return userRepository.findByEmail(authentication.getName())

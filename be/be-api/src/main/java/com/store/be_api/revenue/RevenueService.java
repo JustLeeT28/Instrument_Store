@@ -18,6 +18,7 @@ import com.store.be_api.order.Order;
 import com.store.be_api.order.OrderItem;
 import com.store.be_api.order.OrderRepository;
 import com.store.be_api.order.OrderStatus;
+import com.store.be_api.order.PaymentStatus;
 import com.store.be_api.revenue.dto.RevenueStatsResponse;
 
 import lombok.RequiredArgsConstructor;
@@ -63,6 +64,9 @@ public class RevenueService {
                 cancelledOrders++;
                 continue;
             }
+
+            if (order.getPaymentStatus() != PaymentStatus.PAID
+                    || order.getStatus() == OrderStatus.PENDING_PAYMENT) continue;
 
             BigDecimal orderTotal = valueOrZero(order.getTotal());
             BigDecimal orderSubtotal = valueOrZero(order.getSubtotal());

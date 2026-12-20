@@ -70,6 +70,7 @@ public class Product {
     @Column(name = "stock_qty", nullable = false)
     private Integer stockQty;
 
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private String specs;
 

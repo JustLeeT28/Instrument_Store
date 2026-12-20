@@ -1,15 +1,11 @@
 package com.store.be_api.payment;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.store.be_api.order.Order;
-import com.store.be_api.order.OrderRepository;
-import com.store.be_api.order.OrderStatus;
 import com.store.be_api.order.OrderItem;
 import com.store.be_api.user.User;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -24,7 +20,6 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -32,13 +27,12 @@ public class PayOSService {
     private static final String PAYMENT_REQUEST_PATH = "/v2/payment-requests";
 
     private final PayOSProperties properties;
-    private final OrderRepository orderRepository;
     private final ObjectMapper objectMapper;
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(java.time.Duration.ofSeconds(5)).build();
 
-    public PayOSService(PayOSProperties properties, OrderRepository orderRepository, ObjectMapper objectMapper) {
+    public PayOSService(PayOSProperties properties, ObjectMapper objectMapper) {
         this.properties = properties;
-        this.orderRepository = orderRepository;
         this.objectMapper = objectMapper;
     }
 
@@ -51,8 +45,8 @@ public class PayOSService {
             long amount = toAmount(order.getTotal());
             long payosOrderCode = Objects.requireNonNull(order.getPayosOrderCode(), "payosOrderCode");
             String description = buildDescription(payosOrderCode);
-            String returnUrl = properties.getFrontendBaseUrl() + "/orders?payment=success&orderCode=" + order.getDisplayOrderCode();
-            String cancelUrl = properties.getFrontendBaseUrl() + "/orders?payment=cancelled&orderCode=" + order.getDisplayOrderCode();
+            String returnUrl = properties.getFrontendBaseUrl() + "/orders?payment=success&orderCode=" + payosOrderCode;
+            String cancelUrl = properties.getFrontendBaseUrl() + "/orders?payment=cancelled&orderCode=" + payosOrderCode;
 
             Map<String, Object> requestBody = new LinkedHashMap<>();
             requestBody.put("orderCode", payosOrderCode);
@@ -67,6 +61,7 @@ public class PayOSService {
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(properties.getBaseUrl() + PAYMENT_REQUEST_PATH))
+                    .timeout(java.time.Duration.ofSeconds(12))
                     .header("Content-Type", "application/json")
                     .header("x-client-id", properties.getClientId())
                     .header("x-api-key", properties.getApiKey())
@@ -100,33 +95,43 @@ public class PayOSService {
         }
     }
 
-    @Transactional
-    public void handleWebhook(PayOSWebhookRequest request) {
+    public record PaymentDetails(long orderCode, long amount, long amountPaid, long amountRemaining, String status) {}
+
+    public PaymentDetails getPayment(long orderCode) {
         validateConfiguration();
-        if (request == null || request.getData() == null || request.getSignature() == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Du lieu webhook khong hop le");
-        }
-
-        if (!isValidWebhook(request.getData(), request.getSignature())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chu ky webhook khong hop le");
-        }
-
-        Long payosOrderCode = request.getData().getOrderCode();
-        if (payosOrderCode == null) {
-            return;
-        }
-
-        orderRepository.findByPayosOrderCode(payosOrderCode).ifPresent(order -> {
-            boolean success = Boolean.TRUE.equals(request.getSuccess()) && "00".equals(request.getData().getCode());
-            if (success) {
-                if (order.getStatus() == OrderStatus.PENDING_PAYMENT) {
-                    order.setStatus(OrderStatus.PREPARING);
-                }
-            } else if (order.getStatus() == OrderStatus.PENDING_PAYMENT) {
-                order.setStatus(OrderStatus.CANCELLED);
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(properties.getBaseUrl() + PAYMENT_REQUEST_PATH + "/" + orderCode))
+                    .timeout(java.time.Duration.ofSeconds(10))
+                    .header("x-client-id", properties.getClientId())
+                    .header("x-api-key", properties.getApiKey())
+                    .GET().build();
+            var response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "PayOS không thể xác minh giao dịch");
             }
-            orderRepository.save(order);
-        });
+            JsonNode root = objectMapper.readTree(response.body());
+            JsonNode data = root.path("data");
+            if (!"00".equals(root.path("code").asText()) || !data.path("status").isTextual()) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Phản hồi PayOS không hợp lệ");
+            }
+            return new PaymentDetails(requiredNumber(data, "orderCode"), requiredNumber(data, "amount"),
+                    requiredNumber(data, "amountPaid"), requiredNumber(data, "amountRemaining"),
+                    data.path("status").textValue());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Xác minh bị gián đoạn", ex);
+        } catch (java.io.IOException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Không thể kết nối PayOS", ex);
+        }
+    }
+
+    private long requiredNumber(JsonNode data, String key) {
+        JsonNode value = data.path(key);
+        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Dữ liệu PayOS không hợp lệ");
+        }
+        return value.longValue();
     }
 
     private void validateConfiguration() {
@@ -175,27 +180,6 @@ public class PayOSService {
         return hmacSha256(payload, properties.getChecksumKey());
     }
 
-    private boolean isValidWebhook(PayOSWebhookRequest.WebhookData data, String signature) {
-        try {
-            Map<String, Object> payload = objectMapper.convertValue(data, new TypeReference<Map<String, Object>>() {});
-            String computed = payload.entrySet().stream()
-                    .sorted(Map.Entry.comparingByKey())
-                    .map(entry -> entry.getKey() + "=" + encodeValue(entry.getValue()))
-                    .reduce((left, right) -> left + "&" + right)
-                    .map(value -> {
-                        try {
-                            return hmacSha256(value, properties.getChecksumKey());
-                        } catch (Exception ex) {
-                            throw new RuntimeException(ex);
-                        }
-                    })
-                    .orElse("");
-            return computed.equalsIgnoreCase(signature);
-        } catch (Exception ex) {
-            return false;
-        }
-    }
-
     private String hmacSha256(String payload, String secret) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
@@ -203,28 +187,11 @@ public class PayOSService {
         return HexFormat.of().formatHex(bytes);
     }
 
-    private String encodeValue(Object value) {
-        if (value == null) {
-            return "";
-        }
-        if (value instanceof Number number) {
-            return number.toString();
-        }
-        if (value instanceof Boolean bool) {
-            return bool.toString();
-        }
-        return URLEncoder.encode(String.valueOf(value), StandardCharsets.UTF_8);
-    }
-
-    private long toAmount(java.math.BigDecimal value) {
+    static long toAmount(java.math.BigDecimal value) {
         if (value == null) {
             return 0L;
         }
         return value.setScale(0, java.math.RoundingMode.HALF_UP).longValueExact();
-    }
-
-    private long toAmount(double value) {
-        return Math.round(value);
     }
 
     private String buildDescription(long payosOrderCode) {
