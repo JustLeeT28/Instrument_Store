@@ -11,6 +11,8 @@ export type ProductItem = {
   reviewCount?: number | null;
   badge?: string | null;
   stockQty?: number | null;
+  reservedQty?: number;
+  availableQty?: number;
   description?: string | null;
   image?: string | null;
   images?: string[] | null;

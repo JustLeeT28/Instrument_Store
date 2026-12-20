@@ -29,7 +29,9 @@ class OrderLifecycleTest {
         if (port == null) {
             registry.add("spring.datasource.url", () -> "jdbc:h2:mem:lifecycle;MODE=PostgreSQL");
         } else {
-            registry.add("spring.datasource.url", () -> "jdbc:postgresql://127.0.0.1:" + port + "/postgres");
+            String schema = "lifecycle_" + UUID.randomUUID().toString().replace("-", "");
+            registry.add("spring.datasource.url", () -> "jdbc:postgresql://127.0.0.1:" + port + "/postgres?currentSchema=" + schema);
+            registry.add("spring.flyway.schemas", () -> schema);
             registry.add("spring.datasource.username", () -> "storetest");
             registry.add("spring.flyway.placeholders.snapshotType", () -> "oid");
         }

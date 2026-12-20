@@ -20,6 +20,7 @@ public class CouponResponse {
     private String discountType;
     private BigDecimal discountValue;
     private Integer quantity;
+    private int reservedQty;
     private BigDecimal minOrderValue;
     private BigDecimal maxDiscountValue;
     private OffsetDateTime startDate;
@@ -33,6 +34,7 @@ public class CouponResponse {
                 .discountType(coupon.getDiscountType())
                 .discountValue(coupon.getDiscountValue())
                 .quantity(coupon.getQuantity())
+                .reservedQty(coupon.getReservedQty())
                 .minOrderValue(coupon.getMinOrderValue())
                 .maxDiscountValue(coupon.getMaxDiscountValue())
                 .startDate(coupon.getStartDate())

@@ -21,6 +21,8 @@ export interface AdminProductItem {
   reviewCount?: number | null;
   badge?: string | null;
   stockQty?: number | null;
+  reservedQty?: number;
+  availableQty?: number;
   description?: string | null;
   image?: string | null;
   images?: string[] | null;
@@ -120,7 +122,6 @@ export function ProductManagement() {
   useEffect(() => {
     let mounted = true;
 
-    setLoading(true);
     Promise.all([fetchProducts(), fetchBrands(), fetchCategories()])
       .then(([productData, brandData, categoryData]) => {
         if (!mounted) return;
@@ -149,8 +150,9 @@ export function ProductManagement() {
         result.total += 1;
         result.inventory += stock;
         result.value += stock * (product.price ?? 0);
-        if (stock === 0) result.outOfStock += 1;
-        if (stock > 0 && stock <= 5) result.lowStock += 1;
+        const available = product.availableQty ?? stock;
+        if (available === 0) result.outOfStock += 1;
+        if (available > 0 && available <= 5) result.lowStock += 1;
         return result;
       },
       { total: 0, inventory: 0, value: 0, lowStock: 0, outOfStock: 0 }
@@ -161,7 +163,7 @@ export function ProductManagement() {
     const keyword = query.trim().toLowerCase();
 
     return products.filter(product => {
-      const stock = product.stockQty ?? 0;
+      const stock = product.availableQty ?? product.stockQty ?? 0;
       const matchesText =
         !keyword ||
         product.name.toLowerCase().includes(keyword) ||
@@ -449,7 +451,7 @@ export function ProductManagement() {
               )}
 
               {!loading && filtered.map(product => {
-                const stock = product.stockQty ?? 0;
+                const stock = product.availableQty ?? product.stockQty ?? 0;
                 const stockTone =
                   stock === 0
                     ? 'bg-red-50 text-red-700'
@@ -483,6 +485,9 @@ export function ProductManagement() {
                         <span className="h-2 w-2 rounded-full bg-current" />
                         {stock.toLocaleString('vi-VN')}
                       </span>
+                      {(product.reservedQty ?? 0) > 0 && (
+                        <p className="mt-1 text-xs text-slate-500">Đang giữ {product.reservedQty} / Tổng kho {product.stockQty}</p>
+                      )}
                     </td>
                     <td className="px-5 py-4 text-slate-500">
                       <div className="inline-flex items-center gap-1">

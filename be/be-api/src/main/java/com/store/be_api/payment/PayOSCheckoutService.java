@@ -3,8 +3,6 @@ package com.store.be_api.payment;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.store.be_api.cart.CartService;
-import com.store.be_api.cart.dto.CartItemResponse;
-import com.store.be_api.cart.dto.CartResponse;
 import com.store.be_api.coupon.Coupon;
 import com.store.be_api.coupon.CouponRepository;
 import com.store.be_api.order.Order;
@@ -15,8 +13,6 @@ import com.store.be_api.order.OrderStatusHistory;
 import com.store.be_api.order.OrderStatusHistoryRepository;
 import com.store.be_api.order.PaymentStatus;
 import com.store.be_api.order.dto.CheckoutResponse;
-import com.store.be_api.product.Product;
-import com.store.be_api.product.ProductRepository;
 import com.store.be_api.user.User;
 import com.store.be_api.user.UserRepository;
 import java.math.BigDecimal;
@@ -27,7 +23,6 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import javax.crypto.Mac;
@@ -35,7 +30,6 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -50,7 +44,7 @@ public class PayOSCheckoutService {
     private final PaymentSessionRepository paymentSessionRepository;
     private final PayOSService payOSService;
     private final PayOSProperties payOSProperties;
-    private final ProductRepository productRepository;
+    private final InventoryReservationService inventory;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
 
@@ -63,7 +57,7 @@ public class PayOSCheckoutService {
             PaymentSessionRepository paymentSessionRepository,
             PayOSService payOSService,
             PayOSProperties payOSProperties,
-            ProductRepository productRepository,
+            InventoryReservationService inventory,
             UserRepository userRepository,
             ObjectMapper objectMapper) {
         this.transactions = transactions;
@@ -74,62 +68,59 @@ public class PayOSCheckoutService {
         this.paymentSessionRepository = paymentSessionRepository;
         this.payOSService = payOSService;
         this.payOSProperties = payOSProperties;
-        this.productRepository = productRepository;
+        this.inventory = inventory;
         this.userRepository = userRepository;
         this.objectMapper = objectMapper;
     }
 
-    @Transactional
+    private record CheckoutPlan(Order order, List<OrderItem> items, OffsetDateTime expiresAt, String existingUrl) {}
+
     public CheckoutResponse createCheckout(Authentication authentication, List<UUID> productIds, String couponCode) {
-        User user = getAuthenticatedUser(authentication);
-        CartResponse cart = cartService.getCart(authentication);
-
-        if (cart.getItems() == null || cart.getItems().isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Gio hang trong");
+        if (productIds == null || productIds.isEmpty() || new HashSet<>(productIds).size() != productIds.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Danh sách sản phẩm không hợp lệ");
         }
-
-        if (productIds == null || productIds.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Vui long chon san pham de thanh toan");
-        }
-
-        Set<UUID> selectedSet = new HashSet<>(productIds);
-        List<CartItemResponse> selectedItems = cart.getItems().stream()
-                .filter(item -> selectedSet.contains(item.getProduct().getId()))
-                .toList();
-
-        if (selectedItems.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Khong tim thay san pham da chon trong gio hang");
-        }
-
-        List<PaymentSessionItemSnapshot> snapshots = new ArrayList<>();
-        BigDecimal subtotal = BigDecimal.ZERO;
-
-        for (CartItemResponse cartItem : selectedItems) {
-            Product product = productRepository.findById(cartItem.getProduct().getId())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                            "San pham khong ton tai: " + cartItem.getProduct().getName()));
-
-            if (product.getStockQty() < cartItem.getQuantity()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "San pham \"" + product.getName() + "\" khong du hang (con " + product.getStockQty() + ")");
+        CheckoutPlan plan = transactions.execute(tx -> reserve(authentication, productIds, couponCode));
+        long code = plan.order().getPayosOrderCode();
+        String url = plan.existingUrl();
+        if (url == null) {
+            try {
+                url = payOSService.createPaymentLink(plan.order(), plan.order().getUser(), plan.items(),
+                        plan.expiresAt().toEpochSecond()).checkoutUrl();
+            } catch (ResponseStatusException ex) {
+                // A timeout may hide a successful request. Only release a definitely rejected link here.
+                if (ex.getStatusCode().is4xxClientError()) releaseRejected(code);
+                throw ex;
             }
-
-            BigDecimal unitPrice = product.getBasePrice();
-            BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(cartItem.getQuantity()));
-            subtotal = subtotal.add(lineTotal);
-
-            snapshots.add(PaymentSessionItemSnapshot.builder()
-                    .productId(cartItem.getProduct().getId())
-                    .productName(cartItem.getProduct().getName())
-                    .variantName(cartItem.getProduct().getBrand())
-                    .unitPrice(unitPrice)
-                    .quantity(cartItem.getQuantity())
-                    .lineTotal(lineTotal)
-                    .image(cartItem.getProduct().getImage())
-                    .build());
+            if (paymentSessionRepository.attachLink(code, url) != 1) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Phiên thanh toán đã kết thúc");
+            }
         }
+        return CheckoutResponse.builder().checkoutUrl(url).payosOrderCode(code).expiresAt(plan.expiresAt()).build();
+    }
 
+    private CheckoutPlan reserve(Authentication authentication, List<UUID> productIds, String couponCode) {
+        User user = getAuthenticatedUser(authentication);
+        Set<UUID> selected = new HashSet<>(productIds);
+        var snapshots = inventory.lockCartItems(user.getId(), selected);
+        String key = user.getId() + ":" + UUID.nameUUIDFromBytes(selected.stream().sorted().toList()
+                .toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var existing = paymentSessionRepository.findByHoldKey(key).orElse(null);
+        if (existing != null) {
+            String requested = couponCode == null ? "" : couponCode.trim();
+            String held = existing.getCouponCode() == null ? "" : existing.getCouponCode();
+            if (existing.getCheckoutUrl() == null || !existing.getExpiresAt().isAfter(OffsetDateTime.now())
+                    || !requested.equalsIgnoreCase(held) || !existing.getItemsJson().equals(writeJson(snapshots))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Các sản phẩm này đang được giữ. Vui lòng hoàn tất phiên trước hoặc chờ hết hạn.");
+            }
+            return new CheckoutPlan(Order.builder().payosOrderCode(existing.getPayosOrderCode()).build(),
+                    List.of(), existing.getExpiresAt(), existing.getCheckoutUrl());
+        }
+        inventory.reserve(snapshots);
+        BigDecimal subtotal = snapshots.stream().map(PaymentSessionItemSnapshot::getLineTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         Coupon coupon = resolveCoupon(couponCode, subtotal);
+        if (coupon != null) coupon.setReservedQty(coupon.getReservedQty() + 1);
         BigDecimal discountAmount = coupon != null ? calculateDiscountAmount(subtotal, coupon) : BigDecimal.ZERO;
         BigDecimal total = subtotal.subtract(discountAmount).setScale(0, RoundingMode.HALF_UP);
         if (total.signum() <= 0) {
@@ -164,13 +155,13 @@ public class PayOSCheckoutService {
                     .build());
         }
 
-        PayOSService.PaymentLinkResult paymentLink =
-                payOSService.createPaymentLink(transientOrder, user, transientOrderItems);
-
+        OffsetDateTime expiresAt = OffsetDateTime.now().plusMinutes(15).withNano(0);
         PaymentSession session = PaymentSession.builder()
                 .user(user)
                 .payosOrderCode(payosOrderCode)
-                .checkoutUrl(paymentLink.checkoutUrl())
+                .holdKey(key)
+                .expiresAt(expiresAt)
+                .nextCheckAt(expiresAt)
                 .paymentMethod("PAYOS")
                 .couponId(coupon != null ? coupon.getId() : null)
                 .couponCode(coupon != null ? coupon.getCode() : null)
@@ -183,10 +174,30 @@ public class PayOSCheckoutService {
                 .build();
         paymentSessionRepository.save(session);
 
-        return CheckoutResponse.builder()
-                .checkoutUrl(paymentLink.checkoutUrl())
-                .payosOrderCode(payosOrderCode)
-                .build();
+        return new CheckoutPlan(transientOrder, transientOrderItems, expiresAt, null);
+    }
+
+    private void releaseRejected(long code) {
+        transactions.executeWithoutResult(tx -> {
+            PaymentSession session = paymentSessionRepository.lockByPayosOrderCode(code).orElseThrow();
+            if (session.getStatus() == PaymentSessionStatus.PENDING && session.getCheckoutUrl() == null) {
+                inventory.settle(session, readSnapshots(session.getItemsJson()), false);
+                session.finish(PaymentSessionStatus.CANCELLED);
+            }
+        });
+    }
+
+    public void reconcileExpired(long code, OffsetDateTime now) {
+        var summary = paymentSessionRepository.findSummaryByPayosOrderCode(code).orElseThrow();
+        if (summary.getStatus() != PaymentSessionStatus.PENDING || summary.getExpiresAt() == null
+                || summary.getExpiresAt().isAfter(now)) return;
+        var details = payOSService.getPayment(code);
+        long expected = PayOSService.toAmount(summary.getTotal());
+        if ("PENDING".equals(details.status()) && details.orderCode() == code && details.amount() == expected
+                && details.amountPaid() == 0 && details.amountRemaining() == expected) {
+            details = payOSService.cancelExpiredLink(code);
+        }
+        applyResult(code, summary, details);
     }
 
     public void handleWebhook(PayOSWebhookRequest request) {
@@ -232,7 +243,11 @@ public class PayOSCheckoutService {
         }
 
         // Do not hold a database lock during the network request.
-        var details = payOSService.getPayment(code);
+        return applyResult(code, summary, payOSService.getPayment(code));
+    }
+
+    private Confirmation applyResult(long code, PaymentSessionRepository.Summary summary,
+                                     PayOSService.PaymentDetails details) {
         long expected = PayOSService.toAmount(summary.getTotal());
         if (expected <= 0 || details.orderCode() != code || details.amount() != expected) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Giao dịch PayOS không khớp");
@@ -257,7 +272,10 @@ public class PayOSCheckoutService {
                 return completed(session.getCompletedOrderId());
             }
             if (cancelled) {
-                session.setStatus(PaymentSessionStatus.CANCELLED);
+                if (session.getStatus() == PaymentSessionStatus.PENDING) {
+                    inventory.settle(session, readSnapshots(session.getItemsJson()), false);
+                    session.finish(PaymentSessionStatus.CANCELLED);
+                }
                 return new Confirmation(false, PaymentSessionStatus.CANCELLED, null);
             }
             if (session.getStatus() != PaymentSessionStatus.PENDING) {
@@ -267,9 +285,10 @@ public class PayOSCheckoutService {
             if (items.isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Thiếu sản phẩm trong giao dịch");
             }
+            inventory.settle(session, items, true);
             Order order = createOrderFromSession(session, items);
             session.setCompletedOrderId(order.getId());
-            session.setStatus(PaymentSessionStatus.COMPLETED);
+            session.finish(PaymentSessionStatus.COMPLETED);
             return completed(order.getId());
         });
     }
@@ -302,18 +321,6 @@ public class PayOSCheckoutService {
 
         List<OrderItem> orderItems = new ArrayList<>();
         for (PaymentSessionItemSnapshot snapshot : snapshots) {
-            Product product = productRepository.findById(snapshot.getProductId())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                            "San pham khong ton tai: " + snapshot.getProductName()));
-
-            if (product.getStockQty() < snapshot.getQuantity()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "San pham \"" + product.getName() + "\" khong du hang (con " + product.getStockQty() + ")");
-            }
-
-            product.setStockQty(product.getStockQty() - snapshot.getQuantity());
-            productRepository.save(product);
-
             orderItems.add(OrderItem.builder()
                     .order(order)
                     .variantId(snapshot.getProductId())
@@ -332,17 +339,7 @@ public class PayOSCheckoutService {
         orderRepository.save(order);
         history.save(new OrderStatusHistory(order, null, null, "PAYOS"));
 
-        if (session.getCouponId() != null) {
-            couponRepository.findById(session.getCouponId()).ifPresent(coupon -> {
-                Integer quantity = coupon.getQuantity();
-                if (quantity != null && quantity > 0) {
-                    coupon.setQuantity(quantity - 1);
-                    couponRepository.save(coupon);
-                }
-            });
-        }
-
-        cartService.removeItemsByUserId(user.getId(), readProductIds(session.getProductIdsJson()));
+        cartService.removePurchased(user.getId(), snapshots);
         return order;
     }
 
@@ -359,15 +356,15 @@ public class PayOSCheckoutService {
             return null;
         }
 
-        Coupon coupon = couponRepository.findByCodeIgnoreCase(couponCode.trim())
+        Coupon coupon = couponRepository.lockByCode(couponCode.trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Voucher khong ton tai"));
 
         if (coupon.getActive() == null || !coupon.getActive()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Voucher da bi khoa");
         }
 
-        if (coupon.getQuantity() == null || coupon.getQuantity() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Voucher da het so luong");
+        if (coupon.getQuantity() == null || coupon.getQuantity() <= coupon.getReservedQty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Voucher đã hết lượt khả dụng");
         }
 
         OffsetDateTime now = OffsetDateTime.now();
@@ -418,14 +415,6 @@ public class PayOSCheckoutService {
     private String buildOrderCode() {
         String uuid = UUID.randomUUID().toString().replaceAll("-", "").toUpperCase();
         return "ORD-" + uuid.substring(0, 8);
-    }
-
-    private List<UUID> readProductIds(String json) {
-        try {
-            return objectMapper.readValue(json, new TypeReference<List<UUID>>() {});
-        } catch (Exception ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Khong doc duoc productIds", ex);
-        }
     }
 
     private List<PaymentSessionItemSnapshot> readSnapshots(String json) {

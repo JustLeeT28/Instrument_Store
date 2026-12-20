@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { API_BASE } from '../services/api';
+import type { ProductItem } from '../services/products';
 import { isAuthenticated } from '../services/auth';
 import { addFavorite, fetchFavoriteStatus, removeFavorite } from '../services/favorites';
 import { addCartItem } from '../services/cart';
@@ -11,7 +12,7 @@ const PLACEHOLDER_IMAGE = 'https://via.placeholder.com/600x800?text=No+Image';
 export const ProductDetailPage = () => {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const [product, setProduct] = useState<any | null>(null);
+  const [product, setProduct] = useState<ProductItem | null>(null);
   const [selectedImage, setSelectedImage] = useState(PLACEHOLDER_IMAGE);
   const [loading, setLoading] = useState(true);
   const [isFavorite, setIsFavorite] = useState(false);
@@ -101,6 +102,7 @@ export const ProductDetailPage = () => {
 
   if (loading) return <div className="p-8">Đang tải...</div>;
   if (!product) return <div className="p-8">Sản phẩm không tồn tại.</div>;
+  const available = product.availableQty ?? product.stockQty;
 
   const productImages = Array.isArray(product.images) && product.images.length > 0
     ? product.images
@@ -187,11 +189,11 @@ export const ProductDetailPage = () => {
               <div className="flex flex-col sm:flex-row gap-4">
                 <button
                   onClick={handleAddToCart}
-                  disabled={cartLoading}
+                  disabled={cartLoading || available === 0}
                   className="flex-grow bg-slate-900 text-white font-semibold py-4 md:py-5 rounded-lg active:scale-[0.98] transition-all hover:bg-slate-800 shadow-lg flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <span className="material-symbols-outlined">shopping_bag</span>
-                  <span>{cartLoading ? 'Đang thêm...' : 'Thêm vào giỏ hàng'}</span>
+                  <span>{available === 0 ? 'Tạm hết hàng' : cartLoading ? 'Đang thêm...' : 'Thêm vào giỏ hàng'}</span>
                 </button>
                 <button 
                   onClick={handleFavoriteClick}
@@ -222,7 +224,7 @@ export const ProductDetailPage = () => {
               <div className="divide-y divide-slate-200">
                 {product.specs && (
                   Array.isArray(product.specs)
-                    ? product.specs.map((spec: any, idx: number) => (
+                    ? product.specs.map((spec, idx) => (
                         <div key={idx} className={`grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-0 px-6 py-4 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
                           <span className="text-xs text-slate-600 font-semibold">{spec.key}</span>
                           <span className="sm:col-span-2 text-sm text-slate-900">{spec.value}</span>

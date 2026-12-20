@@ -13,4 +13,5 @@ public class CheckoutResponse {
     private OrderResponse order;
     private String checkoutUrl;
     private Long payosOrderCode;
+    private java.time.OffsetDateTime expiresAt;
 }

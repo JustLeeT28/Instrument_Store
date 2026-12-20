@@ -45,6 +45,17 @@ public class PaymentSession {
     @Column(name = "checkout_url")
     private String checkoutUrl;
 
+    private OffsetDateTime expiresAt;
+    private OffsetDateTime nextCheckAt;
+    @Column(length = 100)
+    private String holdKey;
+
+    public void finish(PaymentSessionStatus result) {
+        status = result;
+        holdKey = null;
+        nextCheckAt = null;
+    }
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     @Builder.Default

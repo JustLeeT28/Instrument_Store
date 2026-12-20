@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { API_BASE } from '../services/api';
 import { fetchCart, removeCartItem, updateCartItem, type CartItem, type CartResponse } from '../services/cart';
 import { checkout } from '../services/orders';
@@ -17,7 +17,6 @@ const fallbackImage = 'https://via.placeholder.com/600x800?text=No+Image';
 const recommendationScore = (product: Product) => (product.rating ?? 0) * 100 + product.price / 1_000_000;
 
 export const CartPage = () => {
-  const navigate = useNavigate();
   const [cart, setCart] = useState<CartResponse | null>(null);
   const [recommendations, setRecommendations] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,7 +93,7 @@ export const CartPage = () => {
     };
   }, []);
 
-  const cartItems = cart?.items ?? [];
+  const cartItems = useMemo(() => cart?.items ?? [], [cart]);
 
   const selectedItems = useMemo(
     () => cartItems.filter((item) => selectedIds.has(item.product.id)),
@@ -183,7 +182,7 @@ export const CartPage = () => {
     } finally {
       setCheckingOut(false);
     }
-  }, [couponCode, navigate, selectedIds]);
+  }, [couponCode, selectedIds]);
 
   const handleApplyCoupon = useCallback(() => {
     setCouponCode((current) => current.trim().toUpperCase());
@@ -306,6 +305,11 @@ export const CartPage = () => {
                           <p className="mt-2 text-[12px] font-semibold uppercase tracking-[0.18em] text-slate-500">
                             {product.brand ?? product.category ?? 'Nhạc cụ'}
                           </p>
+                          {product.availableQty != null && product.availableQty < item.quantity && (
+                            <p className="mt-2 text-sm text-amber-800">
+                              Còn {product.availableQty} sản phẩm cho đơn mới. Nếu đã tạo phiên PayOS, bạn có thể tiếp tục thanh toán với cùng lựa chọn.
+                            </p>
+                          )}
                           <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600">
                             {product.description ?? 'Sản phẩm được đồng bộ từ backend.'}
                           </p>
@@ -449,6 +453,9 @@ export const CartPage = () => {
                 <span className="material-symbols-outlined text-[18px]">lock</span>
               </button>
 
+              <p className="mt-3 text-center text-sm leading-5 text-slate-600">
+                Sản phẩm và lượt dùng voucher được giữ trong 15 phút kể từ khi tạo phiên thanh toán PayOS.
+              </p>
               <div className="mt-8 space-y-3 text-sm text-slate-600">
                 <div className="flex items-center gap-3">
                   <span className="material-symbols-outlined text-[20px] text-amber-700">verified_user</span>

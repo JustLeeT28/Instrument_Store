@@ -53,6 +53,7 @@ export type CheckoutRequest = {
 export type CheckoutResponse = {
   checkoutUrl?: string | null;
   payosOrderCode?: number | null;
+  expiresAt?: string;
 };
 
 async function readErrorMessage(res: Response) {

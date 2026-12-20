@@ -70,6 +70,17 @@ public class Product {
     @Column(name = "stock_qty", nullable = false)
     private Integer stockQty;
 
+    @Column(nullable = false)
+    private int reservedQty;
+
+    @jakarta.persistence.Version
+    @Column(nullable = false)
+    private long inventoryVersion;
+
+    public int availableQty() {
+        return stockQty - reservedQty;
+    }
+
     @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private String specs;

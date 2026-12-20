@@ -8,6 +8,7 @@ export type AdminCoupon = {
   discountType: CouponDiscountType;
   discountValue: number;
   quantity: number;
+  reservedQty?: number;
   minOrderValue: number;
   maxDiscountValue: number | null;
   startDate: string | null;

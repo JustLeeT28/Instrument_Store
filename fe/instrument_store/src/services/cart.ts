@@ -11,6 +11,7 @@ export type CartProduct = {
   reviewCount?: number | null;
   badge?: string | null;
   stockQty?: number | null;
+  availableQty?: number;
   description?: string | null;
   image?: string | null;
   specs?: Record<string, unknown> | null;

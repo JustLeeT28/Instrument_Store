@@ -119,7 +119,12 @@ public class ProductService {
         if (request.getSlug() != null) product.setSlug(request.getSlug());
         if (request.getDescription() != null) product.setDescription(request.getDescription());
         if (request.getPrice() != null) product.setBasePrice(BigDecimal.valueOf(request.getPrice()));
-        if (request.getStockQty() != null) product.setStockQty(request.getStockQty());
+        if (request.getStockQty() != null) {
+            if (request.getStockQty() < product.getReservedQty()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Tồn kho không thể thấp hơn số lượng đang giữ");
+            }
+            product.setStockQty(request.getStockQty());
+        }
         if (request.getBrandId() != null || hasText(request.getBrandName())) product.setBrand(resolveBrand(request));
         if (request.getCategoryId() != null) product.setCategory(resolveCategory(request.getCategoryId()));
 
@@ -266,6 +271,8 @@ public class ProductService {
                 .reviewCount(p.getReviewCount())
                 .badge(p.getBadge())
                 .stockQty(p.getStockQty())
+                .reservedQty(p.getReservedQty())
+                .availableQty(p.availableQty())
                 .description(p.getDescription())
                 .image(imageUrls.isEmpty() ? PLACEHOLDER_IMAGE : imageUrls.get(0))
                 .images(imageUrls)

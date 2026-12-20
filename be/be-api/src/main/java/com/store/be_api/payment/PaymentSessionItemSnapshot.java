@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class PaymentSessionItemSnapshot {
     private UUID productId;
+    private UUID cartItemId;
     private String productName;
     private String variantName;
     private BigDecimal unitPrice;

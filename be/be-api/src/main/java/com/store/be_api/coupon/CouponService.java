@@ -54,8 +54,11 @@ public class CouponService {
     @Transactional
     public CouponResponse updateCoupon(UUID id, CouponUpsertRequest request) {
         UUID couponId = Objects.requireNonNull(id, "id");
-        Coupon coupon = couponRepository.findById(couponId)
+        Coupon coupon = couponRepository.lockById(couponId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Voucher khong ton tai"));
+        if (request.getQuantity() < coupon.getReservedQty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Không thể giảm số lượt xuống dưới số lượt đang giữ");
+        }
 
         String code = normalizeCode(request.getCode());
         assertCodeAvailable(code, coupon.getId());
@@ -76,8 +79,10 @@ public class CouponService {
     @Transactional
     public void deleteCoupon(UUID id) {
         UUID couponId = Objects.requireNonNull(id, "id");
-        if (!couponRepository.existsById(couponId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Voucher khong ton tai");
+        Coupon coupon = couponRepository.lockById(couponId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Voucher khong ton tai"));
+        if (coupon.getReservedQty() > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Voucher đang được giữ cho phiên thanh toán");
         }
         couponRepository.deleteById(couponId);
     }

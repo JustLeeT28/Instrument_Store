@@ -36,9 +36,14 @@ public class OrderController {
 
     @PostMapping("/checkout")
     public ResponseEntity<CheckoutResponse> checkout(Authentication authentication, @RequestBody CheckoutRequest request) {
-        List<UUID> productIds = request.getProductIds().stream()
-                .map(UUID::fromString)
-                .toList();
+        List<UUID> productIds;
+        try {
+            productIds = request.getProductIds() == null ? List.of()
+                    : request.getProductIds().stream().map(UUID::fromString).toList();
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Mã sản phẩm không hợp lệ");
+        }
         CheckoutResponse checkout = payOSCheckoutService.createCheckout(authentication, productIds, request.getCouponCode());
         return ResponseEntity.ok(checkout);
     }

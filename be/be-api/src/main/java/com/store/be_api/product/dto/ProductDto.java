@@ -25,6 +25,8 @@ public class ProductDto {
     private Integer reviewCount;
     private String badge;
     private Integer stockQty;
+    private int reservedQty;
+    private int availableQty;
     private String description;
     private String image;
     private List<String> images;

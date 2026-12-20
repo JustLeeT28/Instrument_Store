@@ -112,11 +112,16 @@ export function VoucherManagement() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState<VoucherFormState | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
 
-    setLoading(true);
     fetchAdminCoupons()
       .then((data) => {
         if (!mounted) return;
@@ -151,7 +156,7 @@ export function VoucherManagement() {
       (result, coupon) => {
         result.total += 1;
         if (coupon.active) result.active += 1;
-        result.quantity += coupon.quantity;
+        result.quantity += coupon.quantity - (coupon.reservedQty ?? 0);
         return result;
       },
       { total: 0, active: 0, quantity: 0 }
@@ -282,7 +287,7 @@ export function VoucherManagement() {
               )}
 
               {!loading && filteredCoupons.map((coupon) => {
-                const expired = coupon.endDate ? new Date(coupon.endDate).getTime() < Date.now() : false;
+                const expired = coupon.endDate ? new Date(coupon.endDate).getTime() < now : false;
 
                 return (
                   <tr key={coupon.id} className="transition hover:bg-slate-50/70">
@@ -301,7 +306,10 @@ export function VoucherManagement() {
                         <p className="text-xs text-slate-500">Tối đa {formatCurrency(coupon.maxDiscountValue)}</p>
                       )}
                     </td>
-                    <td className="px-5 py-4 text-slate-700">{coupon.quantity}</td>
+                    <td className="px-5 py-4 text-slate-700">
+                      {coupon.quantity - (coupon.reservedQty ?? 0)}
+                      {!!coupon.reservedQty && <p className="text-xs text-slate-500">Đang giữ {coupon.reservedQty} / Tổng {coupon.quantity}</p>}
+                    </td>
                     <td className="px-5 py-4 text-slate-700">
                       <div className="space-y-1">
                         <p>Tối thiểu {formatCurrency(coupon.minOrderValue)}</p>

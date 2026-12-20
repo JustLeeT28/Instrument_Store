@@ -120,11 +120,7 @@ public class CartService {
     }
 
     @Transactional
-    public void removeItemsByUserId(UUID userId, List<UUID> productIds) {
-        if (userId == null || productIds == null || productIds.isEmpty()) {
-            return;
-        }
-
+    public void removePurchased(UUID userId, List<com.store.be_api.payment.PaymentSessionItemSnapshot> purchased) {
         User user = userRepository.findById(userId).orElse(null);
         if (user == null) {
             return;
@@ -135,7 +131,15 @@ public class CartService {
             return;
         }
 
-        cart.getItems().removeIf(item -> productIds.contains(item.getProduct().getId()));
+        for (var line : purchased) {
+            var item = cart.getItems().stream()
+                    .filter(i -> i.getProduct().getId().equals(line.getProductId()))
+                    .filter(i -> line.getCartItemId() == null || line.getCartItemId().equals(i.getId()))
+                    .findFirst().orElse(null);
+            if (item == null) continue;
+            if (item.getQuantity() <= line.getQuantity()) cart.getItems().remove(item);
+            else item.setQuantity(item.getQuantity() - line.getQuantity());
+        }
         cartRepository.save(cart);
     }
 

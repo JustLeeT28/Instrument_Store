@@ -40,6 +40,13 @@ public class Coupon {
     @Builder.Default
     private Integer quantity = 0;
 
+    @Column(nullable = false)
+    private int reservedQty;
+
+    @jakarta.persistence.Version
+    @Column(nullable = false)
+    private long inventoryVersion;
+
     @Column(name = "min_order_value", precision = 12, scale = 2)
     @Builder.Default
     private BigDecimal minOrderValue = BigDecimal.ZERO;

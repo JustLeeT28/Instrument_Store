@@ -38,7 +38,7 @@ public class PayOSService {
 
     public record PaymentLinkResult(String checkoutUrl, Long payosOrderCode) {}
 
-    public PaymentLinkResult createPaymentLink(Order order, User user, List<OrderItem> items) {
+    public PaymentLinkResult createPaymentLink(Order order, User user, List<OrderItem> items, long expiresAt) {
         validateConfiguration();
 
         try {
@@ -51,6 +51,7 @@ public class PayOSService {
             Map<String, Object> requestBody = new LinkedHashMap<>();
             requestBody.put("orderCode", payosOrderCode);
             requestBody.put("amount", amount);
+            requestBody.put("expiredAt", expiresAt);
             requestBody.put("description", description);
             requestBody.put("buyerName", user.getFullName());
             requestBody.put("buyerEmail", user.getEmail());
@@ -71,7 +72,8 @@ public class PayOSService {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 throw new ResponseStatusException(
-                        HttpStatus.BAD_GATEWAY,
+                        response.statusCode() >= 400 && response.statusCode() < 500 && response.statusCode() != 408
+                                ? HttpStatus.UNPROCESSABLE_ENTITY : HttpStatus.BAD_GATEWAY,
                         "PayOS khong the tao link thanh toan: " + extractPayOSMessage(response.body()));
             }
 
@@ -79,7 +81,8 @@ public class PayOSService {
             String code = root.path("code").asText("");
             if (!"00".equals(code)) {
                 String desc = root.path("desc").asText("PayOS returned an error");
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "PayOS: " + desc);
+                throw new ResponseStatusException(code.isBlank() ? HttpStatus.BAD_GATEWAY : HttpStatus.UNPROCESSABLE_ENTITY,
+                        "PayOS: " + desc);
             }
 
             String checkoutUrl = root.path("data").path("checkoutUrl").asText(null);
@@ -98,14 +101,25 @@ public class PayOSService {
     public record PaymentDetails(long orderCode, long amount, long amountPaid, long amountRemaining, String status) {}
 
     public PaymentDetails getPayment(long orderCode) {
+        return requestDetails(orderCode, false);
+    }
+
+    public PaymentDetails cancelExpiredLink(long orderCode) {
+        return requestDetails(orderCode, true);
+    }
+
+    private PaymentDetails requestDetails(long orderCode, boolean cancel) {
         validateConfiguration();
         try {
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(URI.create(properties.getBaseUrl() + PAYMENT_REQUEST_PATH + "/" + orderCode))
+            var builder = HttpRequest.newBuilder()
+                    .uri(URI.create(properties.getBaseUrl() + PAYMENT_REQUEST_PATH + "/" + orderCode + (cancel ? "/cancel" : "")))
                     .timeout(java.time.Duration.ofSeconds(10))
                     .header("x-client-id", properties.getClientId())
-                    .header("x-api-key", properties.getApiKey())
-                    .GET().build();
+                    .header("x-api-key", properties.getApiKey());
+            HttpRequest request = cancel
+                    ? builder.header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"cancellationReason\":\"Reservation expired\"}")).build()
+                    : builder.GET().build();
             var response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "PayOS không thể xác minh giao dịch");
