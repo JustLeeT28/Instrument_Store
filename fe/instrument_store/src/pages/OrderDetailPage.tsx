@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { fetchOrderById, PAYMENT_LABELS, type Order, type OrderStatus } from '../services/orders';
 import { isAuthenticated } from '../services/auth';
+import { CancellationPanel } from '../components/CancellationPanel';
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('vi-VN', {
@@ -175,6 +176,7 @@ export const OrderDetailPage = () => {
           </p>
         </div>
 
+        <CancellationPanel key={order.id} order={order} />
         {/* Order Info Card */}
         <div className="mb-8 bg-white/90 border border-white/70 rounded-2xl overflow-hidden shadow-[0_8px_30px_rgba(15,23,42,0.05)] backdrop-blur">
           <div className="p-6 md:p-8">

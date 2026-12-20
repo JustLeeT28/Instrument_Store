@@ -3,6 +3,8 @@ package com.store.be_api.order.dto;
 import com.store.be_api.order.OrderStatus;
 public class AdminOrderResponse {
     @lombok.Getter @lombok.Setter
+    private boolean cancellationPending;
+    @lombok.Getter @lombok.Setter
     private com.store.be_api.order.PaymentStatus paymentStatus;
     @lombok.Getter @lombok.Setter
     private java.util.List<OrderStatus> allowedStatuses;

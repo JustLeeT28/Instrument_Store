@@ -101,14 +101,19 @@ public class PayOSService {
     public record PaymentDetails(long orderCode, long amount, long amountPaid, long amountRemaining, String status) {}
 
     public PaymentDetails getPayment(long orderCode) {
-        return requestDetails(orderCode, false);
+        return requestDetails(orderCode, null);
     }
 
     public PaymentDetails cancelExpiredLink(long orderCode) {
-        return requestDetails(orderCode, true);
+        return requestDetails(orderCode, "Reservation expired");
     }
 
-    private PaymentDetails requestDetails(long orderCode, boolean cancel) {
+    public PaymentDetails cancelByCustomer(long orderCode) {
+        return requestDetails(orderCode, "Customer requested cancellation");
+    }
+
+    private PaymentDetails requestDetails(long orderCode, String reason) {
+        boolean cancel = reason != null;
         validateConfiguration();
         try {
             var builder = HttpRequest.newBuilder()
@@ -118,7 +123,7 @@ public class PayOSService {
                     .header("x-api-key", properties.getApiKey());
             HttpRequest request = cancel
                     ? builder.header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString("{\"cancellationReason\":\"Reservation expired\"}")).build()
+                        .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(Map.of("cancellationReason", reason)))).build()
                     : builder.GET().build();
             var response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) {

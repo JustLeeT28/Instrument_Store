@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { confirmPayosPayment, fetchOrders, PAYMENT_LABELS, type Order, type OrderStatus, type PaymentConfirmation } from '../services/orders';
 import { isAuthenticated } from '../services/auth';
+import { PendingPayments } from '../components/CancellationPanel';
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('vi-VN', {
@@ -225,6 +226,7 @@ export const OrderHistoryPage = () => {
           </div>
         )}
 
+        {!loading && <PendingPayments />}
         {/* Quick Stats */}
         <div className="mb-8 flex gap-6 bg-white/90 border border-white/70 rounded-xl p-4 shadow-[0_8px_30px_rgba(15,23,42,0.05)] backdrop-blur w-fit">
           <div className="text-center px-4">

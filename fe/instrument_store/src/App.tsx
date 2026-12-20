@@ -14,6 +14,7 @@ import {
 } from './pages';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AdminDashboard, CategoryManagement, OrderManagement, ProductManagement, RevenueDashboard, UserManagement, VoucherManagement } from './pages';
+import { CancellationManagement } from './pages/admin/CancellationManagement';
 import './App.css';
 
 function AppContent() {
@@ -44,6 +45,7 @@ function AppContent() {
           >
             <Route index element={<RevenueDashboard />} />
             <Route path="orders" element={<OrderManagement />} />
+            <Route path="cancellations" element={<CancellationManagement />} />
             <Route path="products" element={<ProductManagement />} />
             <Route path="categories" element={<CategoryManagement />} />
             <Route path="users" element={<UserManagement />} />

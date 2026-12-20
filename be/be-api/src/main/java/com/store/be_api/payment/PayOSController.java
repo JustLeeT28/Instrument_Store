@@ -18,6 +18,16 @@ public class PayOSController {
 
     private final PayOSCheckoutService payOSCheckoutService;
 
+    @org.springframework.web.bind.annotation.GetMapping("/pending")
+    public java.util.List<PaymentSessionRepository.PendingLink> pending(Authentication auth) {
+        return payOSCheckoutService.pendingLinks(auth);
+    }
+
+    @PostMapping("/{code}/cancel")
+    public PayOSCheckoutService.Confirmation cancel(Authentication auth, @PathVariable long code) {
+        return payOSCheckoutService.cancelLink(auth, code);
+    }
+
     @PostMapping("/webhook")
     public ResponseEntity<Map<String, Object>> webhook(@RequestBody PayOSWebhookRequest request) {
         payOSCheckoutService.handleWebhook(request);

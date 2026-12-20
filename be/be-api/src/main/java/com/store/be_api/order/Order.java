@@ -52,7 +52,7 @@ public class Order {
     public List<OrderStatus> allowedAdminStatuses() {
         if (paymentStatus != PaymentStatus.PAID) return List.of();
         return switch (status) {
-            case PREPARING -> List.of(OrderStatus.SHIPPING, OrderStatus.CANCELLED);
+            case PREPARING -> List.of(OrderStatus.SHIPPING);
             case SHIPPING -> List.of(OrderStatus.DELIVERED);
             case PENDING_PAYMENT, DELIVERED, CANCELLED -> List.of();
         };

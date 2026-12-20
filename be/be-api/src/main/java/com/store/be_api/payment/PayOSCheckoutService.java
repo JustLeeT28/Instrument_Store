@@ -191,13 +191,31 @@ public class PayOSCheckoutService {
         var summary = paymentSessionRepository.findSummaryByPayosOrderCode(code).orElseThrow();
         if (summary.getStatus() != PaymentSessionStatus.PENDING || summary.getExpiresAt() == null
                 || summary.getExpiresAt().isAfter(now)) return;
+        cancelUnpaid(code, summary, true);
+    }
+
+    public List<PaymentSessionRepository.PendingLink> pendingLinks(Authentication auth) {
+        return paymentSessionRepository.pendingLinks(getAuthenticatedUser(auth).getId());
+    }
+
+    public Confirmation cancelLink(Authentication auth, long code) {
+        var owner = getAuthenticatedUser(auth);
+        var summary = paymentSessionRepository.findSummaryByPayosOrderCode(code)
+                .filter(s -> owner.getId().equals(s.getUserId()) && s.getExpiresAt() != null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy phiên thanh toán"));
+        if (summary.getStatus() == PaymentSessionStatus.COMPLETED) return completed(summary.getCompletedOrderId());
+        if (summary.getStatus() == PaymentSessionStatus.CANCELLED) return new Confirmation(false, PaymentSessionStatus.CANCELLED, null);
+        return cancelUnpaid(code, summary, false);
+    }
+
+    private Confirmation cancelUnpaid(long code, PaymentSessionRepository.Summary summary, boolean expired) {
         var details = payOSService.getPayment(code);
         long expected = PayOSService.toAmount(summary.getTotal());
         if ("PENDING".equals(details.status()) && details.orderCode() == code && details.amount() == expected
                 && details.amountPaid() == 0 && details.amountRemaining() == expected) {
-            details = payOSService.cancelExpiredLink(code);
+            details = expired ? payOSService.cancelExpiredLink(code) : payOSService.cancelByCustomer(code);
         }
-        applyResult(code, summary, details);
+        return applyResult(code, summary, details);
     }
 
     public void handleWebhook(PayOSWebhookRequest request) {

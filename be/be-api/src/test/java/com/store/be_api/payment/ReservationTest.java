@@ -114,6 +114,33 @@ class ReservationTest {
     }
 
     @Test
+    void onlyTheOwnerCanCancelAndTheGatewayMustConfirm() {
+        long code = reserve(buyer).getPayosOrderCode();
+        var other = newBuyer(guitar);
+        assertThat(checkout.pendingLinks(other)).isEmpty();
+        assertThat(checkout.pendingLinks(buyer)).extracting(PaymentSessionRepository.PendingLink::getPayosOrderCode)
+                .containsExactly(code);
+        assertThatThrownBy(() -> checkout.cancelLink(other, code)).isInstanceOf(ResponseStatusException.class);
+        verify(gateway, never()).getPayment(code);
+        when(gateway.getPayment(code)).thenReturn(new PayOSService.PaymentDetails(code,10000,0,10000,"PENDING"));
+        when(gateway.cancelByCustomer(code)).thenReturn(new PayOSService.PaymentDetails(code,10000,0,10000,"CANCELLED"));
+        assertThat(checkout.cancelLink(buyer,code).status()).isEqualTo(PaymentSessionStatus.CANCELLED);
+        assertThat(checkout.pendingLinks(buyer)).isEmpty();
+        checkout.cancelLink(buyer,code);
+        verify(gateway).cancelByCustomer(code);
+        check(1,0,1,0);
+    }
+
+    @Test
+    void paidAtCancellationCreatesOrderInsteadOfReleasingIt() {
+        long code = reserve(buyer).getPayosOrderCode();
+        when(gateway.getPayment(code)).thenReturn(new PayOSService.PaymentDetails(code,10000,10000,0,"PAID"));
+        assertThat(checkout.cancelLink(buyer, code).success()).isTrue();
+        verify(gateway, never()).cancelByCustomer(code);
+        check(0,0,0,0);
+    }
+
+    @Test
     void lastItemCannotBeReservedByTwoBuyers() throws Exception {
         compete();
         check(1,1,1,1);

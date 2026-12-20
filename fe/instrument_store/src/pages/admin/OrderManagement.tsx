@@ -101,9 +101,6 @@ export function OrderManagement() {
   async function handleSave(order: AdminOrder) {
     const nextStatus = draftStatuses[order.id] ?? order.status;
     if (nextStatus === order.status) return;
-    if (nextStatus === 'cancelled' && !window.confirm(
-      'Hủy đơn ' + order.orderCode + '? Bạn cần hoàn tiền, hoàn kho và kiểm tra voucher thủ công.'
-    )) return;
 
     setSavingId(order.id);
     setError(null);
@@ -214,6 +211,7 @@ export function OrderManagement() {
                       <span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${STATUS_BADGE[order.status]}`}>
                         {STATUS_OPTIONS.find((option) => option.value === order.status)?.label ?? order.status}
                       </span>
+                      {order.cancellationPending && <a href="/admin/cancellations" className="mt-2 block text-xs font-semibold text-rose-700 underline">Chờ duyệt hủy</a>}
                     </td>
                     <td className="px-5 py-4">
                       <p className="font-semibold text-slate-950">{formatCurrency(order.total)}</p>

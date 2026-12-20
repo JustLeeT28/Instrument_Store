@@ -38,6 +38,7 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final OrderStatusHistoryRepository history;
+    private final com.store.be_api.cancellation.CancellationRepository cancellations;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
     private final CouponRepository couponRepository;
@@ -69,7 +70,7 @@ public class OrderService {
         Order order = orderRepository.findById(lookupOrderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
 
-        if (!order.getUser().getId().equals(user.getId())) {
+        if (order.getUser() == null || !order.getUser().getId().equals(user.getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
         }
 
@@ -110,15 +111,15 @@ public class OrderService {
         OrderStatus previous = order.getStatus();
         OrderStatus next = request.getStatus();
         if (previous == next) return toAdminResponse(order);
+        if (cancellations.existsByActiveOrderId(orderId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Đơn đang chờ duyệt hủy. Vui lòng xử lý yêu cầu trước.");
+        }
         if (!order.allowedAdminStatuses().contains(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Không thể chuyển từ " + previous.getLabel() + " sang " + next.getLabel()
                     + ". Vui lòng kiểm tra thanh toán và tải lại đơn hàng.");
         }
         order.setStatus(next);
-        if (next == OrderStatus.CANCELLED) {
-            order.setPaymentStatus(PaymentStatus.REFUND_PENDING);
-        }
         history.save(new OrderStatusHistory(order, previous, actor.getId(), "ADMIN"));
         return toAdminResponse(order);
     }
@@ -185,7 +186,9 @@ public class OrderService {
         response.setCustomerEmail(order.getUser() != null ? order.getUser().getEmail() : null);
         response.setStatus(order.getStatus());
         response.setPaymentStatus(order.getPaymentStatus());
-        response.setAllowedStatuses(order.allowedAdminStatuses());
+        boolean pending = order.getStatus() == OrderStatus.PREPARING && cancellations.existsByActiveOrderId(order.getId());
+        response.setCancellationPending(pending);
+        response.setAllowedStatuses(pending ? List.of() : order.allowedAdminStatuses());
         response.setSubtotal(order.getSubtotal().doubleValue());
         response.setDiscountAmount(order.getDiscountAmount().doubleValue());
         response.setShippingFee(order.getShippingFee().doubleValue());

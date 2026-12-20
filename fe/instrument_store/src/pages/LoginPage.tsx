@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { FormEvent, ChangeEvent } from 'react';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { login } from '../services/auth';
@@ -8,6 +8,7 @@ const MIN_PASSWORD_LENGTH = 6;
 
 export const LoginPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +125,12 @@ export const LoginPage = () => {
       if (resp?.token) {
         localStorage.setItem('token', resp.token);
         window.dispatchEvent(new Event('auth-change'));
-        navigate('/');
+        const from = location.state?.from;
+        if (from?.pathname === '/admin/cancellations') {
+          navigate({ pathname: '/admin/cancellations', search: from.search }, { replace: true });
+        } else {
+          navigate('/');
+        }
       } else {
         setError('Đăng nhập thất bại');
       }

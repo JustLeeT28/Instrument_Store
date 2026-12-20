@@ -9,6 +9,7 @@ export type AdminOrder = {
   status: OrderStatus;
   paymentStatus: PaymentStatus;
   allowedStatuses: OrderStatus[];
+  cancellationPending: boolean;
   subtotal: number;
   discountAmount: number;
   shippingFee: number;

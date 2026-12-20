@@ -13,6 +13,16 @@ import org.springframework.data.jpa.repository.Query;
 import jakarta.persistence.LockModeType;
 
 public interface PaymentSessionRepository extends JpaRepository<PaymentSession, UUID> {
+    interface PendingLink {
+        Long getPayosOrderCode();
+        java.math.BigDecimal getTotal();
+        OffsetDateTime getExpiresAt();
+        String getCheckoutUrl();
+    }
+
+    @Query("select s.payosOrderCode as payosOrderCode,s.total as total,s.expiresAt as expiresAt,s.checkoutUrl as checkoutUrl "
+            + "from PaymentSession s where s.user.id=?1 and s.holdKey is not null order by s.createdAt desc")
+    List<PendingLink> pendingLinks(UUID userId);
     Optional<PaymentSession> findByHoldKey(String holdKey);
 
     @Transactional

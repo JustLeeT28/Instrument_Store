@@ -89,11 +89,10 @@ class OrderLifecycleTest {
     }
 
     @Test
-    void cancellationRecordsRefundDueWithoutClaimingRefund() {
-        change(OrderStatus.CANCELLED);
-        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.REFUND_PENDING);
-        assertThat(order.allowedAdminStatuses()).isEmpty();
-        assertThat(history.findByOrderIdOrderByChangedAtAsc(order.getId())).hasSize(1);
+    void directStatusChangeCannotBypassCancellationApproval() {
+        assertThatThrownBy(() -> change(OrderStatus.CANCELLED)).isInstanceOf(ResponseStatusException.class);
+        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PREPARING);
     }
 
     @Test
