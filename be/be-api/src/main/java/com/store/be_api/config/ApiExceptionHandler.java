@@ -13,6 +13,22 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(com.store.be_api.auth.LoginThrottled.class)
+    public ResponseEntity<Map<String, Object>> rateLimited(com.store.be_api.auth.LoginThrottled ex) {
+        return ResponseEntity.status(429).header("Retry-After", Long.toString(ex.retryAfter()))
+                .body(Map.of("message", "Quá nhiều lần đăng nhập. Vui lòng thử lại sau " + ex.retryAfter() + " giây."));
+    }
+
+    @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, Object>> validationFailed() {
+        return ResponseEntity.badRequest().body(Map.of("message", "Vui lòng kiểm tra dữ liệu đã nhập."));
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> forbidden() {
+        return ResponseEntity.status(403).body(Map.of("message", "Bạn không có quyền thực hiện thao tác này."));
+    }
+
     @ExceptionHandler({org.springframework.web.multipart.MaxUploadSizeExceededException.class,
             org.springframework.http.converter.HttpMessageNotReadableException.class,
             org.springframework.web.bind.MissingServletRequestParameterException.class,

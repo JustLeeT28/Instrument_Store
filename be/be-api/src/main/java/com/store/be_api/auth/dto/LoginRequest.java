@@ -8,8 +8,10 @@ import lombok.Data;
 public class LoginRequest {
     @Email
     @NotBlank
+    @jakarta.validation.constraints.Size(max = 254)
     private String email;
 
     @NotBlank
+    @jakarta.validation.constraints.Size(max = 1024)
     private String password;
 }

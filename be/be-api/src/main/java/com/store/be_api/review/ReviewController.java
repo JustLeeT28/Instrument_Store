@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,7 +21,6 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/reviews")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class ReviewController {
     private final ReviewService reviewService;
 
@@ -45,7 +43,6 @@ public class ReviewController {
             );
         }
 
-        UUID userId = UUID.fromString(authentication.getName());
-        return reviewService.createReview(productId, userId, request);
+        return reviewService.createReview(productId, authentication.getName(), request);
     }
 }

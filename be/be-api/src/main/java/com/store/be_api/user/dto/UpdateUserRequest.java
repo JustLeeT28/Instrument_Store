@@ -6,6 +6,7 @@ import lombok.Data;
 @Data
 public class UpdateUserRequest {
     @Email
+    @jakarta.validation.constraints.Size(min = 3, max = 254)
     private String email;
 
     private String fullName;

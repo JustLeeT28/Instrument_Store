@@ -68,7 +68,6 @@ export async function fetchProducts(search?: string): Promise<ProductItem[]> {
   const q = search ? `?search=${encodeURIComponent(search)}` : '';
   const res = await fetch(`${API_BASE}/products${q}`, {
     headers: { Accept: 'application/json' },
-    credentials: 'include',
   });
 
   if (!res.ok) throw new Error(await readErrorMessage(res));
@@ -78,7 +77,6 @@ export async function fetchProducts(search?: string): Promise<ProductItem[]> {
 export async function fetchProductById(id: string): Promise<ProductItem> {
   const res = await fetch(`${API_BASE}/products/${encodeURIComponent(id)}`, {
     headers: { Accept: 'application/json' },
-    credentials: 'include',
   });
   if (!res.ok) throw new Error(await readErrorMessage(res));
   return res.json();
@@ -88,7 +86,6 @@ export async function createProduct(payload: ProductUpdatePayload): Promise<Prod
   const res = await fetch(`${API_BASE}/products`, {
     method: 'POST',
     headers: getAuthHeaders(),
-    credentials: 'include',
     body: JSON.stringify(payload),
   });
 
@@ -100,7 +97,6 @@ export async function updateProduct(id: string, payload: ProductUpdatePayload): 
   const res = await fetch(`${API_BASE}/products/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: getAuthHeaders(),
-    credentials: 'include',
     body: JSON.stringify(payload),
   });
 

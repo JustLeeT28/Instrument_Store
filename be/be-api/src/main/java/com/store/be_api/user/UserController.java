@@ -43,11 +43,15 @@ public class UserController {
     @PreAuthorize("hasRole('ADMIN')")
     public UserResponse updateUserRole(
             @PathVariable UUID id,
+            Authentication authentication,
             @Valid @RequestBody AdminUpdateUserRoleRequest request
     ) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
+        if (user.getEmail().equalsIgnoreCase(authentication.getName()) && request.getRole() != UserRole.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Không thể tự hạ quyền quản trị.");
+        }
         user.setRole(request.getRole());
         User savedUser = userRepository.save(user);
         return UserResponse.fromUser(savedUser, null);
@@ -109,10 +113,10 @@ public class UserController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unauthorized"));
 
         if (request.getEmail() != null && !request.getEmail().equalsIgnoreCase(user.getEmail())) {
-            if (userRepository.existsByEmail(request.getEmail())) {
+            if (userRepository.existsByEmailIgnoreCase(request.getEmail())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already exists");
             }
-            user.setEmail(request.getEmail());
+            user.setEmail(request.getEmail().toLowerCase(java.util.Locale.ROOT));
         }
 
         if (request.getFullName() != null) {

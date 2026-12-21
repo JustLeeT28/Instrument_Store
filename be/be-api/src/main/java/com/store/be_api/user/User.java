@@ -24,6 +24,23 @@ public class User {
     @Builder.Default
     private UUID id = UUID.randomUUID();
 
+    @jakarta.persistence.Version
+    @Column(name = "row_version", nullable = false)
+    private long rowVersion;
+
+    @Column(name = "session_version", nullable = false)
+    private long sessionVersion;
+
+    public void setRole(UserRole role) {
+        if (this.role != role) sessionVersion++;
+        this.role = role;
+    }
+
+    public void setStatus(boolean status) {
+        if (this.status != status) sessionVersion++;
+        this.status = status;
+    }
+
     @Column(nullable = false, unique = true)
     private String email;
 

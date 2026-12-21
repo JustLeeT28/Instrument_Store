@@ -35,13 +35,13 @@ public class ReviewService {
     }
 
     @Transactional
-    public ReviewDto createReview(UUID productId, UUID userId, CreateReviewRequest request) {
+    public ReviewDto createReview(UUID productId, String email, CreateReviewRequest request) {
         // Validate product exists
         Product product = productRepository.findById(productId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
 
         // Validate user exists
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByEmail(email)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
         // Validate rating

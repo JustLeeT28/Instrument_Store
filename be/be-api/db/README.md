@@ -1,6 +1,29 @@
 # Nâng cấp database InstrumentStore
 
-Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V6.
+Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V7.
+
+## Xác thực và phân quyền (V6)
+
+V6 thêm hai cột số vào users. session_version thay đổi khi đổi vai trò hoặc khóa và mở khóa tài khoản. row_version ngăn bản ghi hồ sơ cũ ghi đè thay đổi mới. Không sửa mật khẩu hay trạng thái tài khoản hiện có.
+
+1. Sao lưu và chạy thử trên bản phục hồi trước khi nâng cấp. Từ V5.1 chạy Flyway với cả hai vị trí như cấu hình backend, không baseline lại. Dừng backend cũ trước khi mở bản mới. Hai phiên bản không dùng chung định dạng JWT.
+2. Đặt JWT_SECRET riêng cho từng môi trường bằng chuỗi ngẫu nhiên mạnh từ trình quản lý bí mật, ít nhất 32 byte. Giữ cùng khóa giữa các instance cùng môi trường. JWT_EXPIRES_IN tính bằng mili giây, mặc định 7200000, từ 1000 đến 86400000. Mọi phiên cũ cần đăng nhập lại sau nâng cấp. Đăng xuất trên trình duyệt chỉ xóa token ở máy đó.
+3. Đặt CORS_ALLOWED_ORIGINS ở production thành danh sách origin frontend chính xác, phân tách bằng dấu phẩy, không thêm dấu gạch chéo cuối hoặc ký tự đại diện. Mặc định dành cho phát triển và tên miền Render của dự án. Frontend gửi Bearer token qua Authorization.
+4. Triển khai frontend cùng đợt vì đã bỏ GET /auth/check-email. Đăng ký mới yêu cầu ít nhất 15 ký tự, tối đa 72 byte UTF-8. Tài khoản cũ tiếp tục dùng mật khẩu cũ. Đăng ký trùng email trả 409, không nên coi việc một địa chỉ đã đăng ký là thông tin được ẩn hoàn toàn.
+5. Kiểm tra khách chưa đăng nhập nhận 401 khi xem giỏ hàng, khách thường nhận 403 ở API quản trị, admin truy cập được. Sau khi đổi vai trò hoặc khóa và mở lại tài khoản, JWT đã cấp trước đó phải trả 401.
+
+### Giới hạn yêu cầu
+
+| Biến môi trường | Mặc định | Phạm vi |
+| --- | --- | --- |
+| STORE_LIMITS_API | 600 | mỗi IP trong 60 giây |
+| STORE_LIMITS_LOGIN | 30 | mỗi IP trong 60 giây |
+| STORE_LIMITS_REGISTER | 10 | mỗi IP trong 10 phút |
+| STORE_LIMITS_ACCOUNT | 8 | mỗi email trong 5 phút, xóa bộ đếm khi đăng nhập thành công |
+
+Áp dụng cửa sổ cố định từ yêu cầu đầu tiên. HTTP 429 trả Retry-After theo giây. POST /payments/payos/webhook dùng cơ chế xác thực riêng, không dùng bộ đếm của khách. Giới hạn lưu trong bộ nhớ từng tiến trình và mất khi khởi động lại. Tối đa 20000 khóa đang theo dõi. Khi đạt trần, khóa mới phải chờ lượt dọn tiếp theo.
+
+Mặc định dùng địa chỉ kết nối do servlet cung cấp và bỏ qua header chuyển tiếp. Nếu đặt sau reverse proxy, nhiều người có thể chung hạn mức. Trước khi chạy thật, xác minh địa chỉ client tại proxy, áp dụng giới hạn ở gateway hoặc bộ đếm chung nếu chạy nhiều instance. Chỉ cấu hình xử lý header chuyển tiếp khi backend chỉ nhận lưu lượng từ proxy tin cậy và proxy thay thế header của client.
 
 ## Bàn giao và tra cứu vận đơn
 

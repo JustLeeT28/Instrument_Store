@@ -1,10 +1,9 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { FormEvent, ChangeEvent } from 'react';
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { login } from '../services/auth';
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-const MIN_PASSWORD_LENGTH = 6;
 
 export const LoginPage = () => {
   const navigate = useNavigate();
@@ -21,10 +20,6 @@ export const LoginPage = () => {
   // Track touched fields
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
-  // Debounce ref for async email check
-  const emailCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [isCheckingEmail, setIsCheckingEmail] = useState(false);
-
   // Sync validation functions
   const validateEmailSync = useCallback((value: string): string | null => {
     if (!value.trim()) return 'Email không được để trống';
@@ -34,11 +29,9 @@ export const LoginPage = () => {
 
   const validatePasswordSync = useCallback((value: string): string | null => {
     if (!value) return 'Mật khẩu không được để trống';
-    if (value.length < MIN_PASSWORD_LENGTH) return `Mật khẩu phải có ít nhất ${MIN_PASSWORD_LENGTH} ký tự`;
     return null;
   }, []);
 
-  // Handle email change with sync + async validation
   const handleEmailChange = (e: ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setEmail(value);
@@ -49,40 +42,7 @@ export const LoginPage = () => {
     // Sync validation
     const syncError = validateEmailSync(value);
     setEmailError(syncError);
-
-    // Cancel previous debounced check
-    if (emailCheckTimerRef.current) {
-      clearTimeout(emailCheckTimerRef.current);
-    }
-    setIsCheckingEmail(false);
-
-    // Only async check when sync valid & has value
-    if (!syncError && value.trim()) {
-      setIsCheckingEmail(true);
-      emailCheckTimerRef.current = setTimeout(async () => {
-        try {
-          const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8080'}/auth/check-email?email=${encodeURIComponent(value.trim())}`);
-          const data = await res.json();
-          if (data.exists) {
-            setEmailError('Email đã được đăng ký');
-          }
-        } catch {
-          // Silently ignore network errors for email check
-        } finally {
-          setIsCheckingEmail(false);
-        }
-      }, 500);
-    }
   };
-
-  // Cleanup debounce on unmount
-  useEffect(() => {
-    return () => {
-      if (emailCheckTimerRef.current) {
-        clearTimeout(emailCheckTimerRef.current);
-      }
-    };
-  }, []);
 
   const handlePasswordChange = (e: ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
@@ -200,14 +160,6 @@ export const LoginPage = () => {
                     disabled={isSubmitting}
                     autoComplete="email"
                   />
-                  {isCheckingEmail && (
-                    <span className="absolute right-0 top-1/2 -translate-y-1/2">
-                      <svg className="h-4 w-4 animate-spin text-slate-400" viewBox="0 0 24 24" fill="none">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                      </svg>
-                    </span>
-                  )}
                 </div>
                 {touched.email && emailError && (
                   <p className="mt-1.5 text-xs text-red-600">{emailError}</p>

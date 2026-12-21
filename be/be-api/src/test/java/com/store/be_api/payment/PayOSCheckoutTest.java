@@ -73,7 +73,9 @@ class PayOSCheckoutTest {
 
     @Test
     void onlyWebhookAcceptsAnonymousRequestsAndStillChecksSignature() throws Exception {
-        mvc.perform(post("/payments/payos/confirm/{code}", code)).andExpect(status().isForbidden());
+        mvc.perform(post("/payments/payos/confirm/{code}", code)).andExpect(status().isUnauthorized())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("WWW-Authenticate", "Bearer"));
         mvc.perform(post("/payments/payos/webhook").contentType("application/json")
                 .content("{\"data\":{},\"signature\":\"bad\"}")).andExpect(status().isBadRequest());
         verifyNoInteractions(gateway);

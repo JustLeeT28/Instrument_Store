@@ -1,10 +1,10 @@
 import { Link, useNavigate } from 'react-router-dom';
 import type { FormEvent, ChangeEvent } from 'react';
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { register } from '../services/auth';
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 15;
 
 type PasswordStrength = {
   score: number;
@@ -15,7 +15,7 @@ type PasswordStrength = {
 const getPasswordStrength = (password: string): PasswordStrength => {
   let score = 0;
   if (password.length >= MIN_PASSWORD_LENGTH) score++;
-  if (password.length >= 8) score++;
+  if (password.length >= 20) score++;
   if (/[A-Z]/.test(password)) score++;
   if (/[a-z]/.test(password)) score++;
   if (/[0-9]/.test(password)) score++;
@@ -56,10 +56,6 @@ export const RegisterPage = () => {
   // Track touched fields
   const [touched, setTouched] = useState<Record<string, boolean>>({});
 
-  // Debounce ref for async email check
-  const emailCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [isCheckingEmail, setIsCheckingEmail] = useState(false);
-
   // Sync validation functions
   const validateFullNameSync = (value: string): string | null => {
     if (!value.trim()) return 'Họ và tên không được để trống';
@@ -75,7 +71,8 @@ export const RegisterPage = () => {
 
   const validatePasswordSync = (value: string): string | null => {
     if (!value) return 'Mật khẩu không được để trống';
-    if (value.length < MIN_PASSWORD_LENGTH) return `Mật khẩu phải có ít nhất ${MIN_PASSWORD_LENGTH} ký tự`;
+    if (new TextEncoder().encode(value).length > 72) return "Mật khẩu vượt quá 72 byte UTF-8";
+    if (Array.from(value).length < MIN_PASSWORD_LENGTH) return `Mật khẩu phải có ít nhất ${MIN_PASSWORD_LENGTH} ký tự`;
     return null;
   };
 
@@ -95,7 +92,6 @@ export const RegisterPage = () => {
     }
   };
 
-  // Handle email change with sync + async validation
   const handleEmailChange = (e: ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setEmail(value);
@@ -104,42 +100,8 @@ export const RegisterPage = () => {
     // Sync validation
     const syncError = validateEmailSync(value);
     setEmailError(syncError);
-
-    // Cancel previous debounced async check
-    if (emailCheckTimerRef.current) {
-      clearTimeout(emailCheckTimerRef.current);
-    }
-    setIsCheckingEmail(false);
-
-    // Only async check when sync valid & has value
-    if (!syncError && value.trim()) {
-      setIsCheckingEmail(true);
-      emailCheckTimerRef.current = setTimeout(async () => {
-        try {
-          const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8080'}/auth/check-email?email=${encodeURIComponent(value.trim())}`);
-          const data = await res.json();
-          if (data.exists) {
-            setEmailError('Email đã được đăng ký. Vui lòng sử dụng email khác');
-          }
-        } catch {
-          // Silently ignore network errors for email check
-        } finally {
-          setIsCheckingEmail(false);
-        }
-      }, 500);
-    }
   };
 
-  // Cleanup debounce on unmount
-  useEffect(() => {
-    return () => {
-      if (emailCheckTimerRef.current) {
-        clearTimeout(emailCheckTimerRef.current);
-      }
-    };
-  }, []);
-
-  // Handle password change with strength check
   const handlePasswordChange = (e: ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setPassword(value);
@@ -292,14 +254,6 @@ export const RegisterPage = () => {
                     disabled={isSubmitting}
                     autoComplete="email"
                   />
-                  {isCheckingEmail && (
-                    <span className="absolute right-0 top-1/2 -translate-y-1/2">
-                      <svg className="h-4 w-4 animate-spin text-slate-400" viewBox="0 0 24 24" fill="none">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                      </svg>
-                    </span>
-                  )}
                 </div>
                 {touched.email && emailError && (
                   <p className="mt-1.5 text-xs text-red-600">{emailError}</p>
@@ -325,6 +279,7 @@ export const RegisterPage = () => {
                   disabled={isSubmitting}
                   autoComplete="new-password"
                 />
+                <p className="mt-1.5 text-xs text-slate-600">Ít nhất 15 ký tự, tối đa 72 byte UTF-8. Bạn có thể dùng một cụm từ dài.</p>
                 {touched.password && passwordError && (
                   <p className="mt-1.5 text-xs text-red-600">{passwordError}</p>
                 )}

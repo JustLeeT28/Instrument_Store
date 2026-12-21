@@ -107,6 +107,7 @@ export async function fetchCurrentUser(): Promise<CurrentUser> {
   });
 
   if (!res.ok) {
+    if (res.status === 401) logout();
     throw new Error(await readErrorMessage(res));
   }
 
@@ -132,18 +133,12 @@ export function isAuthenticated() {
   if (!token) return false;
 
   const expiresAt = getTokenExpiryMs(token);
-  if (expiresAt && Date.now() >= expiresAt) {
+  if (!expiresAt || !Number.isFinite(expiresAt) || Date.now() >= expiresAt) {
     localStorage.removeItem('token');
     return false;
   }
 
   return true;
-}
-
-export async function checkEmail(email: string): Promise<{ exists: boolean }> {
-  const res = await fetch(`${API_BASE}/auth/check-email?email=${encodeURIComponent(email)}`);
-  if (!res.ok) throw new Error(await readErrorMessage(res));
-  return res.json();
 }
 
 export function logout() {
