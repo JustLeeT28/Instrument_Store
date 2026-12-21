@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { StoreIcon } from '../components/StoreIcon';
+import type { ProductItem } from '../services/products';
+import './HomePage.css';
 import { Link } from 'react-router-dom';
 import { ProductCard } from '../components/ProductCard';
 import { API_BASE } from '../services/api';
 import type { Product } from '../components/ProductCard';
 
-const PLACEHOLDER_IMAGE = 'https://via.placeholder.com/600x800?text=No+Image';
+import { PLACEHOLDER_IMAGE } from '../components/productImage';
+
+const GuitarStrings = lazy(() => import('../components/GuitarStrings'));
 
 const storeBenefits = [
   { title: 'Sản phẩm chọn lọc', text: 'Nhạc cụ từ các thương hiệu uy tín, có thông tin rõ ràng.' },
@@ -15,6 +20,46 @@ const storeBenefits = [
 export const HomePage = () => {
   const [featuredProducts, setFeaturedProducts] = useState<Product[]>([]);
 
+  const page = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const root = page.current;
+    if (!root || !('IntersectionObserver' in window)) return;
+
+    const observer = new IntersectionObserver(entries => {
+      // Re-arm only after a full exit, even if scrolling changes direction midway.
+      const entering = entries.filter(entry => {
+        const element = entry.target as HTMLElement;
+        if (!entry.isIntersecting) {
+          element.dataset.arrival = 'waiting';
+          return false;
+        }
+        return element.dataset.arrival !== 'shown';
+      });
+
+      const fromTop = (entry: IntersectionObserverEntry) =>
+        entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0);
+      // Play a row in reverse order on the way back up.
+      if (entering.length && fromTop(entering[0])) entering.reverse();
+      entering.forEach((entry, order) => {
+        const element = entry.target as HTMLElement;
+        element.style.setProperty('--arrival', Math.min(order, 4) * 90 + 'ms');
+        element.dataset.from = fromTop(entry) ? 'top' : 'bottom';
+        element.dataset.arrival = 'shown';
+      });
+    });
+
+    // Keep observing visible sections when the product cards finish loading.
+    const elements = root.querySelectorAll<HTMLElement>(
+      '.store-benefit, .store-reveal, .store-cards > div, .store-photo > img, .store-sequence > *'
+    );
+    elements.forEach(element => {
+      element.dataset.arrival ??= 'waiting';
+      observer.observe(element);
+    });
+    return () => observer.disconnect();
+  }, [featuredProducts]);
+
   useEffect(() => {
     let mounted = true;
 
@@ -22,15 +67,15 @@ export const HomePage = () => {
       try {
         const response = await fetch(`${API_BASE}/products`);
         if (!response.ok) throw new Error('Failed to load featured products');
-        const data = await response.json();
+        const data: ProductItem[] = await response.json();
 
-        const products = data.slice(0, 4).map((p: any) => ({
+        const products = data.slice(0, 4).map((p) => ({
           id: p.id,
           slug: p.slug,
           name: p.name,
           brand: p.brand ?? p.category ?? 'Unknown',
           price: p.price ?? 0,
-          image: p.image ?? p.images?.[0] ?? PLACEHOLDER_IMAGE,
+          image: p.image || p.images?.[0] || PLACEHOLDER_IMAGE,
           images: Array.isArray(p.images) ? p.images : [],
           rating: p.rating ?? undefined,
           badge: p.badge ?? undefined,
@@ -48,60 +93,36 @@ export const HomePage = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-white w-full md:max-w-[80vw] md:mx-auto">
-      <section className="relative min-h-[560px] md:min-h-[680px] overflow-hidden">
-        <img
-          alt="Cửa hàng nhạc cụ với guitar, piano và thiết bị âm nhạc"
-          className="absolute inset-0 h-full w-full object-cover"
-          src="https://images.unsplash.com/photo-1510915361894-db8b60106cb1?auto=format&fit=crop&w=1800&q=85"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-white via-white/85 to-white/20" />
-        <div className="relative z-10 mx-auto flex min-h-[560px] max-w-screen-2xl items-center px-4 py-20 sm:px-6 lg:min-h-[680px] lg:px-16">
-          <div className="max-w-2xl">
-            <span className="text-xs font-bold uppercase tracking-[0.3em] text-amber-600">Cửa hàng nhạc cụ</span>
-            <h1 className="mt-5 text-4xl font-bold leading-tight text-slate-950 md:text-6xl">
-              Tìm nhạc cụ phù hợp cho cách bạn chơi.
-            </h1>
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-slate-700 md:text-lg">
-              Mua guitar, piano, violin và phụ kiện âm nhạc với hình ảnh sản phẩm rõ ràng, giá minh bạch và tư vấn theo nhu cầu sử dụng.
-            </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link
-                to="/products"
-                className="inline-flex items-center justify-center gap-2 rounded bg-slate-950 px-7 py-4 font-semibold text-white transition-colors hover:bg-amber-600"
-              >
-                <span className="material-symbols-outlined text-xl">storefront</span>
-                Xem sản phẩm
-              </Link>
-              <Link
-                to="/products?sort=price-asc"
-                className="inline-flex items-center justify-center gap-2 rounded border-2 border-slate-950 px-7 py-4 font-semibold text-slate-950 transition-colors hover:bg-slate-950 hover:text-white"
-              >
-                <span className="material-symbols-outlined text-xl">sell</span>
-                Mua theo ngân sách
-              </Link>
-            </div>
+    <div ref={page} className="store-home min-h-screen bg-white w-full">
+      <section className="store-intro" aria-labelledby="store-title">
+        <img alt="" fetchPriority="high" src="https://images.unsplash.com/photo-1510915361894-db8b60106cb1?auto=format&fit=crop&w=1800&q=85" />
+        <div className="store-wrap">
+          <div className="store-kicker">Cửa hàng nhạc cụ</div>
+          <h1 id="store-title">Tìm nhạc cụ phù hợp<br />cho <em>cách bạn chơi.</em></h1>
+          <p>Khám phá guitar, piano, violin và phụ kiện. Chọn theo phong cách chơi, nhu cầu và ngân sách của bạn.</p>
+          <div className="store-actions">
+            <Link to="/products">Xem sản phẩm <StoreIcon name="arrow" size={19} /></Link>
+            <Link to="/products?sort=price-asc">Mua theo ngân sách</Link>
           </div>
         </div>
       </section>
-
-      <section className="border-b border-slate-200 bg-white">
-        <div className="mx-auto grid max-w-screen-2xl grid-cols-1 divide-y divide-slate-200 px-4 sm:px-6 md:grid-cols-3 md:divide-x md:divide-y-0 lg:px-16">
-          {storeBenefits.map((item) => (
-            <div key={item.title} className="py-6 md:px-8">
-              <h3 className="text-sm font-bold uppercase tracking-widest text-slate-950">{item.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.text}</p>
+      <section className="store-benefits" aria-label="Dịch vụ cửa hàng">
+        <div className="store-wrap">
+          {storeBenefits.map((item, i) => (
+            <div key={item.title} className="store-benefit">
+              <StoreIcon name={(['verify', 'support', 'truck'] as const)[i]} size={32} />
+              <div><h3>{item.title}</h3><p>{item.text}</p></div>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="py-16 md:py-20 bg-slate-50">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-16">
-          <div className="flex flex-col md:flex-row md:justify-between md:items-end gap-6 mb-10 md:mb-12">
+      <section className="py-12 md:py-16 bg-white">
+        <div className="store-wrap text-left">
+          <div className="store-sequence flex flex-col md:flex-row md:justify-between md:items-end gap-6 mb-10 md:mb-12">
             <div>
-              <span className="text-xs font-bold text-amber-600 uppercase tracking-widest">DÀNH RIÊNG CHO BẠN</span>
-              <h2 className="text-3xl md:text-4xl font-bold text-slate-900">Nhạc cụ Nổi bật</h2>
+              <span className="text-xs font-bold text-[#a74921] uppercase tracking-widest">DÀNH RIÊNG CHO BẠN</span>
+              <h2 className="font-noto-serif text-3xl md:text-4xl font-bold text-[#25211e]">Nhạc cụ nổi bật</h2>
             </div>
             <Link
               to="/products"
@@ -112,7 +133,7 @@ export const HomePage = () => {
           </div>
 
           {featuredProducts.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
+            <div className="store-cards grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
               {featuredProducts.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
@@ -127,16 +148,24 @@ export const HomePage = () => {
         </div>
       </section>
 
+      <div className="store-interlude" aria-hidden="true">
+        <Suspense fallback={null}><GuitarStrings /></Suspense>
+        <svg viewBox="0 0 40 40" width="40" height="40" fill="none">
+          <path d="M3 17v8m6-15v20m6-26v32m6-23v14m6-20v25m6-18v12m5-8v4"
+            stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" />
+        </svg>
+      </div>
+
       <section className="py-16 md:py-20 overflow-hidden bg-white">
         <div className="container mx-auto px-4 sm:px-6 lg:px-16">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center">
-            <div className="relative">
+            <div className="store-photo relative">
               <img
                 alt="Bộ sưu tập nhạc cụ được trưng bày trong cửa hàng"
                 className="w-full h-[420px] md:h-[520px] lg:h-[600px] object-cover shadow-2xl"
                 src="https://images.unsplash.com/photo-1525201548942-d8732f6617a0?auto=format&fit=crop&w=1400&q=85"
               />
-              <div className="absolute -bottom-6 md:-bottom-10 right-4 md:-right-10 bg-white p-6 md:p-12 max-w-xs border border-slate-200 shadow-lg">
+              <div className="store-reveal absolute -bottom-6 md:-bottom-10 right-4 md:-right-10 bg-white p-6 md:p-12 max-w-xs border border-slate-200 shadow-lg">
                 <p className="text-2xl italic text-slate-900 leading-tight mb-4">
                   "Một nhạc cụ phù hợp giúp việc luyện tập và biểu diễn trở nên tự nhiên hơn."
                 </p>
@@ -144,7 +173,7 @@ export const HomePage = () => {
               </div>
             </div>
 
-            <div className="space-y-6 md:space-y-8 lg:pl-12">
+            <div className="store-sequence space-y-6 md:space-y-8 lg:pl-12">
               <span className="text-xs font-bold text-amber-600 uppercase tracking-[0.2em]">CỬA HÀNG CỦA CHÚNG TÔI</span>
               <h2 className="text-3xl md:text-5xl font-bold text-slate-900">
                 Không gian chọn mua <br /> nhạc cụ đáng tin cậy
@@ -166,7 +195,7 @@ export const HomePage = () => {
       </section>
 
       <section className="py-16 md:py-20 bg-slate-100 border-y border-slate-300">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-16 text-center max-w-4xl">
+        <div className="store-sequence container mx-auto px-4 sm:px-6 lg:px-16 text-center max-w-4xl">
           <span className="material-symbols-outlined text-4xl text-amber-600 mb-6 inline-block">auto_awesome</span>
           <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-6">Nhận thông tin sản phẩm mới</h2>
           <p className="text-base md:text-lg text-slate-700 mb-8 leading-relaxed">
@@ -176,7 +205,7 @@ export const HomePage = () => {
             <input
               type="email"
               placeholder="Địa chỉ email của bạn"
-              className="flex-1 bg-white border-b-2 border-slate-900 focus:ring-0 focus:border-amber-600 px-6 py-4 font-base rounded-none"
+              className="min-w-0 flex-1 bg-white border-b-2 border-slate-900 focus:ring-0 focus:border-amber-600 px-6 py-4 font-base rounded-none"
             />
             <button className="px-10 py-4 bg-slate-900 text-white font-semibold hover:bg-slate-800 transition-colors">
               ĐĂNG KÝ

@@ -86,7 +86,9 @@ export const LoginPage = () => {
         localStorage.setItem('token', resp.token);
         window.dispatchEvent(new Event('auth-change'));
         const from = location.state?.from;
-        if (from?.pathname === '/admin/cancellations') {
+        if (['/schedule', '/courses', '/admin/academy'].includes(from?.pathname)) {
+          navigate({ pathname: from.pathname, search: from.search }, { replace: true });
+        } else if (from?.pathname === '/admin/cancellations') {
           navigate({ pathname: '/admin/cancellations', search: from.search }, { replace: true });
         } else {
           navigate('/');

@@ -1,4 +1,6 @@
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { Courses, MySchedule, AcademyAdmin } from './pages/Academy';
+import { useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, useNavigationType, useLocation } from 'react-router-dom';
 import { Header, Footer } from './components';
 import {
   HomePage,
@@ -19,15 +21,22 @@ import './App.css';
 
 function AppContent() {
   const location = useLocation();
+  const navigation = useNavigationType();
+  useEffect(() => {
+    if (navigation !== 'POP' && !location.hash) window.scrollTo(0, 0);
+  }, [navigation, location.pathname, location.search, location.hash]);
+
   const hideShell = ['/login', '/register'].includes(location.pathname);
 
   return (
     <div className="flex flex-col min-h-screen">
       {!hideShell && <Header />}
-      <main className="flex-1">
+      <main className="min-w-0 flex-1">
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/products" element={<ProductsPage />} />
+          <Route path="/courses" element={<Courses />} />
+          <Route path="/schedule" element={<ProtectedRoute><MySchedule /></ProtectedRoute>} />
+          <Route path="/products" element={<ProductsPage key={location.search} />} />
           <Route path="/product/:slug" element={<ProductDetailPage />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/profile" element={<ProfilePage />} />
@@ -44,6 +53,7 @@ function AppContent() {
             }
           >
             <Route index element={<RevenueDashboard />} />
+            <Route path="academy" element={<AcademyAdmin />} />
             <Route path="orders" element={<OrderManagement />} />
             <Route path="cancellations" element={<CancellationManagement />} />
             <Route path="products" element={<ProductManagement />} />

@@ -7,7 +7,7 @@ import { addFavorite, fetchFavoriteStatus, removeFavorite } from '../services/fa
 import { addCartItem } from '../services/cart';
 import { CartNotification } from '../components/CartNotification';
 
-const PLACEHOLDER_IMAGE = 'https://via.placeholder.com/600x800?text=No+Image';
+import { PLACEHOLDER_IMAGE, showImageFallback } from '../components/productImage';
 
 export const ProductDetailPage = () => {
   const { slug } = useParams();
@@ -33,7 +33,7 @@ export const ProductDetailPage = () => {
         const data = await resp.json();
         const images = Array.isArray(data.images) && data.images.length > 0
           ? data.images
-          : [data.image ?? PLACEHOLDER_IMAGE];
+          : [data.image || PLACEHOLDER_IMAGE];
         if (mounted) {
           setProduct({ ...data, image: data.image ?? images[0], images });
           setSelectedImage(data.image ?? images[0]);
@@ -106,7 +106,7 @@ export const ProductDetailPage = () => {
 
   const productImages = Array.isArray(product.images) && product.images.length > 0
     ? product.images
-    : [product.image ?? PLACEHOLDER_IMAGE];
+    : [product.image || PLACEHOLDER_IMAGE];
 
   return (
     <div className="min-h-screen bg-white">
@@ -127,11 +127,11 @@ export const ProductDetailPage = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Product Gallery */}
           <div className="lg:col-span-7">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <div className="col-span-2 aspect-[4/5] bg-slate-100 rounded-lg overflow-hidden group">
                 <img
                   className="w-full h-full object-contain p-6 transition-transform duration-700 group-hover:scale-105"
-                  src={selectedImage}
+                  src={selectedImage} onError={showImageFallback}
                   alt={product.name}
                 />
               </div>
@@ -145,7 +145,7 @@ export const ProductDetailPage = () => {
                   }`}
                   aria-label={`Xem anh san pham ${index + 1}`}
                 >
-                  <img className="h-full w-full object-contain p-2" src={image} alt={`${product.name} ${index + 1}`} />
+                  <img className="h-full w-full object-contain p-2" src={image} onError={showImageFallback} alt={`${product.name} ${index + 1}`} />
                 </button>
               ))}
             </div>
@@ -174,7 +174,7 @@ export const ProductDetailPage = () => {
                 </span>
               </div>
 
-              <p className="text-4xl md:text-5xl font-bold text-amber-600 text-center">
+              <p className="break-words text-3xl md:text-5xl font-bold text-amber-700 text-center">
                 <span>{(product.price ?? 0).toLocaleString()}</span>
                 <span className="inline-block text-sm underline transform -translate-y-2 ml-2">đ</span>
               </p>

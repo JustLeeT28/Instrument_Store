@@ -1,11 +1,13 @@
-import { useEffect, useState, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { StoreIcon } from '../components/StoreIcon';
+import type { ProductItem } from '../services/products';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ProductCard } from '../components/ProductCard';
 import { Categories } from '../components/Categories';
 import { API_BASE } from '../services/api';
 import type { Product } from '../components/ProductCard';
 
-const PLACEHOLDER_IMAGE = 'https://via.placeholder.com/600x800?text=No+Image';
+import { PLACEHOLDER_IMAGE } from '../components/productImage';
 
 type ProductFilters = {
   brands: string[];
@@ -22,7 +24,9 @@ type Brand = {
 };
 
 export const ProductsPage = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [loadState, setLoadState] = useState<'loading' | 'done' | 'error'>('loading');
 
   const [filters, setFilters] = useState<ProductFilters>({
     brands: searchParams.getAll('brand'),
@@ -36,31 +40,39 @@ export const ProductsPage = () => {
   const [products, setProducts] = useState<Product[]>([]);
 
   // Hàm tải sản phẩm dựa trên tham số trên URL
-  const loadProductsFromUrl = useCallback(async () => {
-    try {
-      const hasParams = searchParams.toString().length > 0;
-      const url = hasParams 
-        ? `${API_BASE}/products/search?${searchParams.toString()}`
-        : `${API_BASE}/products`;
+  useEffect(() => {
+    const controller = new AbortController();
+    async function loadProducts() {
+        try {
+          const hasParams = searchParams.toString().length > 0;
+          const url = hasParams
+            ? `${API_BASE}/products/search?${searchParams.toString()}`
+            : `${API_BASE}/products`;
 
-      const resp = await fetch(url);
-      if (!resp.ok) throw new Error('Failed to load products');
-      const data = await resp.json();
-      
-      setProducts(data.map((p: any) => ({
-        id: p.id,
-        slug: p.slug,
-        name: p.name,
-        brand: p.brand ?? p.category ?? 'Unknown',
-        price: p.price ?? 0,
-        image: p.image ?? p.images?.[0] ?? PLACEHOLDER_IMAGE,
-        images: Array.isArray(p.images) ? p.images : [],
-        rating: p.rating ?? undefined,
-        badge: p.badge ?? undefined,
-      })));
-    } catch (error) {
-      console.error('Product fetch error:', error);
+          const resp = await fetch(url, { signal: controller.signal });
+          if (!resp.ok) throw new Error('Failed to load products');
+          const data: ProductItem[] = await resp.json();
+
+          setProducts(data.map((p) => ({
+            id: p.id,
+            slug: p.slug,
+            name: p.name,
+            brand: p.brand ?? p.category ?? 'Unknown',
+            price: p.price ?? 0,
+            image: p.image || p.images?.[0] || PLACEHOLDER_IMAGE,
+            images: Array.isArray(p.images) ? p.images : [],
+            rating: p.rating ?? undefined,
+            badge: p.badge ?? undefined,
+          })));
+          setLoadState('done');
+        } catch (error) {
+          if (controller.signal.aborted) return;
+          setLoadState('error');
+          console.error('Product fetch error:', error);
+        }
     }
+    void loadProducts();
+    return () => controller.abort();
   }, [searchParams]);
 
   // Hàm dùng chung để tạo URL mới và reload trang
@@ -78,17 +90,14 @@ export const ProductsPage = () => {
     const sortValue = newSort !== undefined ? newSort : searchParams.get('sort');
     if (sortValue) newParams.set('sort', sortValue);
 
-    window.location.search = newParams.toString();
+    setSearchParams(newParams);
+    setFiltersOpen(false);
   };
 
   // Định nghĩa hàm handleApplyFilters để cập nhật URL cho nút "LỌC SẢN PHẨM"
   const handleApplyFilters = () => {
     applyFiltersAndSort();
   };
-
-  useEffect(() => {
-    loadProductsFromUrl();
-  }, [loadProductsFromUrl]);
 
   useEffect(() => {
     let isMounted = true;
@@ -100,14 +109,12 @@ export const ProductsPage = () => {
           throw new Error('Failed to load brands');
         }
         const data: Brand[] = await response.json();
-        setBrands(data);
         if (isMounted) {
           setBrands(data);
         }
       } catch (error) {
         console.error('Brand fetch error:', error);
       } finally {
-        setBrandLoading(false);
         if (isMounted) {
           setBrandLoading(false);
         }
@@ -128,20 +135,19 @@ export const ProductsPage = () => {
 
   return (
     <div className="min-h-screen bg-white">
-      <main className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-16 py-12 md:py-20">
-        <div className="flex flex-col lg:flex-row gap-8">
+      <main className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-16 py-5 sm:py-8 lg:py-12">
+        <div className="flex flex-col lg:flex-row gap-4 lg:gap-8">
           {/* Sidebar Filters */}
           <aside className="w-full lg:w-72 flex-shrink-0">
-            <div className="space-y-8 lg:sticky lg:top-32">
-              {/* Nút lọc kích hoạt gọi API Backend */}
-              <button 
-                onClick={handleApplyFilters}
-                className="w-full bg-slate-900 text-white font-bold py-4 rounded-lg hover:bg-amber-600 transition-all flex items-center justify-center gap-2 shadow-lg active:scale-95"
-              >
-                <span className="material-symbols-outlined">filter_alt</span>
-                LỌC SẢN PHẨM
+            <button className="flex min-h-12 w-full items-center justify-between rounded-xl border border-stone-300 px-4 font-semibold lg:hidden"
+              aria-expanded={filtersOpen} aria-controls="shop-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+              <span className="flex items-center gap-2"><StoreIcon name="filter" size={19} />Bộ lọc sản phẩm</span>
+              <StoreIcon name={filtersOpen ? 'close' : 'down'} size={18} />
+            </button>
+            <div id="shop-filters" className={`mt-4 space-y-6 text-left lg:mt-0 lg:block ${filtersOpen ? 'block' : 'hidden'}`}>
+              <button onClick={handleApplyFilters} className="hidden w-full items-center justify-center gap-2 rounded-lg bg-stone-900 py-3 font-semibold text-white lg:flex">
+                <StoreIcon name="filter" size={20} />Lọc sản phẩm
               </button>
-
               {/* Categories */}
               <div>
                 <Categories
@@ -259,20 +265,26 @@ export const ProductsPage = () => {
                   </div>
                 </div>
               </div>
+              <button onClick={handleApplyFilters} className="w-full rounded-xl bg-stone-900 py-3 font-semibold text-white lg:hidden">Áp dụng bộ lọc</button>
             </div>
           </aside>
 
           {/* Product Grid */}
-          <section className="flex-1">
+          <section className="min-w-0 flex-1">
+            {(searchParams.get('search') || searchParams.get('category')) &&
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-left">
+                <h1 className="m-0 break-words font-noto-serif text-2xl font-semibold [overflow-wrap:anywhere]">{searchParams.get('search') ? 'Tìm kiếm “' + searchParams.get('search') + '”' : searchParams.getAll('category').join(', ')}</h1>
+                <Link className="text-sm font-semibold text-orange-800 underline" to="/products">Xem tất cả</Link>
+              </div>}
             {/* Sort Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8 border-b border-slate-200 pb-4">
               <span className="text-sm text-slate-600">Hiển thị {products.length} sản phẩm</span>
-              <div className="flex items-center gap-4">
-                <label className="text-sm text-slate-600 font-semibold">Sắp xếp theo:</label>
-                <select 
+              <div className="flex items-center justify-between gap-1 sm:gap-4">
+                <label htmlFor="sort-products" className="text-sm text-slate-600 font-semibold">Sắp xếp theo:</label>
+                <select id="sort-products"
                   value={searchParams.get('sort') || 'popular'}
                   onChange={(e) => applyFiltersAndSort(e.target.value)}
-                  className="bg-transparent border-none text-sm text-slate-900 focus:ring-0 cursor-pointer"
+                  className="min-w-0 max-w-[60%] sm:max-w-none bg-transparent border-none text-sm text-slate-900 focus:ring-0 cursor-pointer"
                 >
                   <option value="popular">Phổ biến</option>
                   <option value="price-asc">Giá: Thấp đến Cao</option>
@@ -281,8 +293,12 @@ export const ProductsPage = () => {
               </div>
             </div>
 
-            {/* Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-2 2xl:grid-cols-3 gap-6 md:gap-8">
+            {loadState !== 'done' || !products.length ? (
+              <p className="py-12 text-stone-600" role="status">
+                {loadState === 'loading' ? 'Đang tải sản phẩm…' : loadState === 'error' ? 'Không thể tải sản phẩm.' : 'Chưa có sản phẩm phù hợp. Hãy thử từ khóa hoặc bộ lọc khác.'}
+              </p>
+            ) : null}
+            <div className="grid grid-cols-2 2xl:grid-cols-3 gap-x-4 gap-y-8 md:gap-8">
               {products.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}

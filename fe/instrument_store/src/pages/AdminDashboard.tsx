@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { fetchCurrentUser, logout } from '../services/auth';
+import { StoreIcon } from '../components/StoreIcon';
 import { queue } from '../services/cancellations';
 
 export function AdminDashboard() {
   const [userName, setUserName] = useState<string | null>(null);
   const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(0);
 
   useEffect(() => {
@@ -39,18 +41,26 @@ export function AdminDashboard() {
   }
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
-    isActive ? 'block rounded bg-gray-100 p-2' : 'block rounded p-2 hover:bg-gray-50';
+    isActive ? 'block rounded-lg bg-orange-50 p-3 font-semibold text-orange-900' : 'block rounded-lg p-3 hover:bg-stone-100';
 
   return (
-    <div className="flex min-h-screen bg-gray-50">
-      <aside className="w-60 shrink-0 border-r bg-white">
-        <div className="border-b p-4">
-          <Link to="/admin" className="text-lg font-bold">Admin Dashboard</Link>
-          <div className="text-sm text-gray-600">{userName}</div>
+    <div className="flex min-h-screen flex-col bg-stone-50 text-left lg:flex-row">
+      <aside className="w-full shrink-0 border-b bg-white lg:w-60 lg:border-r">
+        <div className="flex items-center justify-between gap-2 p-4 lg:border-b">
+          <div className="min-w-0">
+            <Link to="/admin" onClick={() => setOpen(false)} className="font-noto-serif text-lg font-bold">Quản trị cửa hàng</Link>
+            <div className="truncate text-sm text-stone-500">{userName}</div>
+          </div>
+          <button type="button" className="flex shrink-0 items-center gap-1 rounded-lg border p-3 text-sm lg:hidden"
+            onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls="admin-nav">
+            Quản lý <StoreIcon name={open ? 'close' : 'down'} size={16} />
+          </button>
         </div>
-        <nav className="space-y-2 p-4">
+        <nav aria-label="Quản trị" id="admin-nav" onClick={e => { if ((e.target as Element).closest('a')) setOpen(false); }}
+          className={`space-y-1 p-3 text-sm lg:block ${open ? 'block' : 'hidden'}`}>
           <NavLink to="/admin" end className={navClass}>Thống kê doanh thu</NavLink>
           <NavLink to="/admin/users" className={navClass}>Quản lý tài khoản</NavLink>
+          <NavLink to="/admin/academy" className={navClass}>Khóa học &amp; Lịch học</NavLink>
           <NavLink to="/admin/products" className={navClass}>Quản lý sản phẩm</NavLink>
           <NavLink to="/admin/categories" className={navClass}>Quản lý danh mục</NavLink>
           <NavLink to="/admin/vouchers" className={navClass}>Quản lý voucher</NavLink>
@@ -62,7 +72,7 @@ export function AdminDashboard() {
           <button onClick={handleLogout} className="w-full rounded p-2 text-left hover:bg-gray-50">Đăng xuất</button>
         </nav>
       </aside>
-      <main className="min-w-0 flex-1 p-4 lg:p-6">
+      <main className="min-w-0 flex-1 overflow-x-auto p-4 lg:p-6">
         <Outlet />
       </main>
     </div>

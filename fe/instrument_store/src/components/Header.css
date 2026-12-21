@@ -1,0 +1,102 @@
+.mh-header {
+  --ink:#25211e;
+  --accent:#a74921;
+  position:sticky;
+  top:0;
+  z-index:50;
+  font:600 15px/1.5 Manrope,system-ui,sans-serif;
+  text-align:left;
+  color:var(--ink);
+  background:#fffefa;
+  box-shadow:0 1px 0 #42260f1a;
+}
+.mh-header :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.mh-bar,.mh-tools,.mh-nav,.mh-brand,.mh-action,.mh-catalog,.mh-search,.mh-signin,.mh-sheet-top {
+  display:flex;
+  align-items:center;
+}
+.mh-bar {
+  max-width:1536px;
+  height:80px;
+  margin:auto;
+  padding-inline:clamp(24px,4.4vw,72px);
+  gap:clamp(32px,5vw,92px);
+}
+.mh-brand { gap:10px; flex:none; white-space:nowrap; font:700 25px/1.15 'Noto Serif',Georgia,serif; letter-spacing:-1.1px; }
+.mh-brand svg { color:#b6572b; }
+.mh-nav { height:100%; gap:clamp(20px,2.35vw,44px); white-space:nowrap; }
+.mh-nav a,.mh-action,.mh-list a,.mh-list button,.mh-list summary,.mh-catalog button { transition:color .15s,background .15s; }
+.mh-nav>a,.mh-catalog>a { position:relative; display:flex; align-items:center; height:100%; }
+.mh-nav a.active,.mh-nav a:hover,.mh-catalog button:hover,.mh-catalog:has([aria-expanded=true]) { color:var(--accent); }
+.mh-nav a.active::after { content:''; position:absolute; inset:auto 0 0; height:3px; background:#b6572b; border-radius:3px 3px 0 0; }
+.mh-catalog,.mh-account { position:relative; height:100%; display:flex; align-items:center; }
+.mh-catalog button { padding:14px 4px; margin-right:-5px; }
+.mh-catalog button[aria-expanded=true] svg, .mh-list details[open] summary svg:last-child {transform:rotate(180deg)}
+.mh-tools { margin-left:auto; height:100%; gap:4px; min-width:0; }
+.mh-action { position:relative; flex:none; justify-content:center; width:44px; height:44px; border-radius:50%; }
+.mh-action:hover,.mh-action[aria-expanded=true],.mh-list a:hover,.mh-list button:hover,.mh-list summary:hover,.mh-list .active,.mh-categories>div a:hover { background:#f5ede4; color:var(--accent); }
+.mh-account { margin-left:10px; padding-left:12px; }
+.mh-account::before { position:absolute; left:0; height:25px; border-left:1px solid #dfd9d1; content:''; }
+.mh-count { position:absolute; right:0; top:0; font:700 11px/18px Manrope,sans-serif; min-width:18px; padding-inline:4px; text-align:center; border-radius:20px; background:var(--accent); color:white; }
+.mh-signin { padding:11px 17px; gap:8px; border-radius:24px; color:white; background:#29231f; font-size:14px; white-space:nowrap; }
+.mh-signin:hover { background:var(--accent); }
+.mh-search { background:#f4f2ed; color:#736c64; border-radius:26px; height:44px; min-width:0; }
+.mh-search:focus-within { box-shadow:0 0 0 2px #b6572b; background:white; }
+.mh-search button { display:grid; place-items:center; width:46px; height:44px; flex:none; }
+.mh-search input[type=search] { width:100%; min-width:0; height:100%; padding:0 16px 0 0; background:none; color:var(--ink); font:500 14px Manrope,system-ui,sans-serif; border:none; outline:none; box-shadow:none; }
+.mh-search input::placeholder { color:#746f69; }
+.mh-tools>.mh-search { width:clamp(190px,21vw,340px); margin-right:12px; }
+.mh-panel { position:absolute; z-index:2; top:calc(100% - 4px); border-radius:16px; border:1px solid #ebe6dc; box-shadow:0 16px 50px #211b1426; background:#fffefa; padding:10px; max-height:calc(100dvh - 96px); overflow-y:auto; }
+.mh-categories { width:500px; left:-32px; }
+.mh-categories>div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.mh-categories a { display:flex; justify-content:space-between; align-items:center; padding:13px 15px; border-radius:9px; font-size:14px; white-space:normal; overflow-wrap:anywhere; }
+.mh-categories .mh-all { color:var(--accent); border-radius:0; border-bottom:1px solid #e9e4dc; margin-bottom:6px; font-weight:700; }
+.mh-account .mh-panel { width:235px; right:0; }
+.mh-list a,.mh-list button,.mh-list summary { display:flex; width:100%; cursor:pointer; gap:14px; align-items:center; padding:12px; min-height:48px; border-radius:10px; }
+.mh-list svg { flex:none; }
+.mh-list summary::-webkit-details-marker { display:none; }
+.mh-list summary svg:last-child { margin-left:auto; }
+.mh-list details a { padding-left:48px; font-size:14px; overflow-wrap:anywhere; }
+.mh-list hr { margin:12px 0; border-color:#e6dfd5; }
+.mh-mobile,.mh-search-row {display:none}
+.mh-drawer { position:fixed; inset:0 auto 0 0; width:min(390px,94vw); max-width:none; margin:0; padding:0; height:100dvh; max-height:none; background:#fffefa; color:var(--ink); overscroll-behavior:contain; }
+.mh-drawer::backdrop { background:rgba(24,18,12,.52); backdrop-filter:blur(3px); }
+body:has(.mh-drawer[open]) { overflow:hidden; }
+.mh-sheet { min-height:100%; padding:0 18px max(24px,env(safe-area-inset-bottom)); }
+.mh-sheet-top { justify-content:space-between; height:68px; }
+.mh-sheet .mh-search { margin:8px 0 18px; }
+@media (prefers-reduced-motion:no-preference) {
+  .mh-drawer[open] {animation:mh-reveal .2s ease-out}
+  @keyframes mh-reveal {from{transform:translateX(-100%)}}
+}
+@media (min-width:1200px) and (max-width:1410px) {
+  .mh-bar {padding-inline:26px;gap:32px}
+  .mh-nav {gap:20px;font-size:14px}
+  .mh-tools {gap:0}
+  .mh-account {margin-left:4px;padding-left:8px}
+  .mh-tools>.mh-search {margin-right:6px}
+  .mh-brand {font-size:22px}
+}
+@media (max-width:1199px) {
+  .mh-bar {height:66px;gap:8px;padding-inline:clamp(10px,3vw,28px)}
+  .mh-mobile {display:flex}
+  .mh-nav,.mh-tools>.mh-search,.mh-wide {display:none}
+  .mh-search-row {display:block;padding:0 16px 12px}
+  .mh-search input[type=search] {font-size:16px}
+  .mh-tools {gap:0}
+  .mh-brand {font-size:clamp(18px,5vw,24px);gap:6px;letter-spacing:-.8px}
+  .mh-brand svg {width:29px;height:32px}
+  .mh-bar>.mh-mobile {margin-left:-6px}
+}
+@media (max-width:359px) {
+  .mh-bar {gap:2px;padding-inline:6px}
+  .mh-brand {font-size:17px}
+  .mh-brand svg {width:23px}
+  .mh-bar>.mh-mobile {margin-left:0}
+}
+@media (max-width:389px) {
+  .mh-bar {gap:3px;padding-inline:6px}
+  .mh-bar .mh-action {width:40px}
+  .mh-bar .mh-brand svg {display:none}
+  .mh-bar>.mh-mobile {margin-left:0}
+}

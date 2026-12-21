@@ -1,6 +1,14 @@
 # Nâng cấp database InstrumentStore
 
-Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V7.
+Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V8.
+
+## Khóa học và lịch cá nhân (V7 và V7.1)
+
+V7 tạo các bảng music_courses, music_enrollments, music_lessons và music_schedule_lock. Giữ nguyên dòng khóa id 1 để các phiên quản trị không xếp trùng giờ. Ba khóa mở ban đầu là Guitar, Piano và Violin.
+
+Trên PostgreSQL, V7.1 bật RLS và thu hồi quyền trực tiếp của PUBLIC, anon và authenticated cho cả bốn bảng. Khi nâng cấp từ V6, chạy cả hai vị trí migration trong cùng giao dịch Flyway (group=true), bằng tài khoản sở hữu bảng. Dùng session pooler hoặc kết nối trực tiếp.
+
+Học viên đăng ký ở /courses rồi xem /schedule. Quản trị viên vào /admin/academy để tạo khóa, đóng đăng ký mới, xếp lịch hoặc đổi và hủy từng buổi. Các giờ học trong database và API là giờ Việt Nam (Asia/Ho_Chi_Minh). Khi nhập tên giáo viên và phòng, dùng cùng một tên cho cùng một người hoặc địa điểm. Hệ thống bỏ qua khác biệt về chữ hoa và khoảng trắng. Việc đóng đăng ký không ảnh hưởng lịch đã xếp.
 
 ## Xác thực và phân quyền (V6)
 

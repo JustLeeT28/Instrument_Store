@@ -65,6 +65,12 @@ export async function fetchCart(): Promise<CartResponse> {
   return res.json();
 }
 
+async function changedCart(res: Response): Promise<CartResponse> {
+  const cart: CartResponse = await res.json();
+  window.dispatchEvent(new CustomEvent('cart-change', { detail: cart.itemCount }));
+  return cart;
+}
+
 export async function updateCartItem(productId: string, quantity: number): Promise<CartResponse> {
   const res = await fetch(`${API_BASE}/cart/items/${productId}?quantity=${encodeURIComponent(quantity)}`, {
     method: 'PUT',
@@ -72,7 +78,7 @@ export async function updateCartItem(productId: string, quantity: number): Promi
   });
 
   if (!res.ok) throw new Error(await readErrorMessage(res));
-  return res.json();
+  return changedCart(res);
 }
 
 export async function addCartItem(productId: string, quantity = 1): Promise<CartResponse> {
@@ -82,7 +88,7 @@ export async function addCartItem(productId: string, quantity = 1): Promise<Cart
   });
 
   if (!res.ok) throw new Error(await readErrorMessage(res));
-  return res.json();
+  return changedCart(res);
 }
 
 export async function removeCartItem(productId: string): Promise<CartResponse> {
@@ -92,7 +98,7 @@ export async function removeCartItem(productId: string): Promise<CartResponse> {
   });
 
   if (!res.ok) throw new Error(await readErrorMessage(res));
-  return res.json();
+  return changedCart(res);
 }
 
 export async function clearCart(): Promise<void> {
@@ -102,4 +108,5 @@ export async function clearCart(): Promise<void> {
   });
 
   if (!res.ok && res.status !== 204) throw new Error(await readErrorMessage(res));
+  window.dispatchEvent(new CustomEvent('cart-change', { detail: 0 }));
 }

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400">
+  <rect width="300" height="400" rx="16" fill="#f6f2eb"/>
+  <circle cx="150" cy="186" r="76" fill="#efe4d7"/>
+  <path d="M100 178v20m15-38v50m15-65v80m15-58v35m15-50v63m15-45v30m12-18v10" fill="none" stroke="#a6512b" stroke-width="8" stroke-linecap="round"/>
+  <text x="150" y="298" text-anchor="middle" font-family="Georgia,serif" font-size="24" fill="#693924">Melody House</text>
+</svg>

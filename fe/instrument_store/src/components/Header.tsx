@@ -1,216 +1,208 @@
-import { Link } from 'react-router-dom';
-import { useEffect, useState } from 'react';
-import { isAuthenticated } from '../services/auth';
+import { StoreMusic } from './StoreMusic';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { fetchCurrentUser, isAuthenticated, logout } from '../services/auth';
+import { fetchCart } from '../services/cart';
 import { fetchCategories, getCachedCategories, type Category } from '../services/categories';
+import { StoreIcon } from './StoreIcon';
+import './Header.css';
 
-export const Header = () => {
-  const [hoveredMenu, setHoveredMenu] = useState<string | null>(null);
-  const [hoveredItem, setHoveredItem] = useState<string | null>(null);
-  const initialCategories = getCachedCategories();
-  const [productCategories, setProductCategories] = useState<Category[]>(initialCategories);
-  const [productLoading, setProductLoading] = useState(() => initialCategories.length === 0);
-  const [searchQuery, setSearchQuery] = useState('');
+function Brand() {
+  return (
+    <Link to="/" className="mh-brand" aria-label="Melody House – Trang chủ">
+      <svg viewBox="0 0 40 40" width="38" height="38" fill="none" aria-hidden="true">
+        <path d="M3 17v8m6-15v20m6-26v32m6-23v14m6-20v25m6-18v12m5-8v4"
+          stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" />
+      </svg>
+      <span>Melody House</span>
+    </Link>
+  );
+}
 
-  const handleSearch = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && searchQuery.trim()) {
-      // Thực hiện load lại trang và truyền tham số search lên URL
-      window.location.href = `/products?search=${encodeURIComponent(searchQuery.trim())}`;
-    }
-  };
+function Search({ initial, focus = false }: { initial: string; focus?: boolean }) {
+  const navigate = useNavigate();
+  return (
+    <form role="search" className="mh-search" onSubmit={e => {
+      e.preventDefault();
+      const query = String(new FormData(e.currentTarget).get('search') ?? '').trim();
+      navigate(query ? '/products?search=' + encodeURIComponent(query) : '/products');
+    }}>
+      <button type="submit" aria-label="Tìm kiếm"><StoreIcon name="search" size={20} /></button>
+      <input key={initial} type="search" name="search" defaultValue={initial} autoFocus={focus}
+        aria-label="Tìm kiếm nhạc cụ" placeholder="Tìm kiếm nhạc cụ…" maxLength={100} />
+    </form>
+  );
+}
 
-  const courseCategories = ['Guitar', 'Violin', 'Piano', 'Trống'];
+function useShopSession() {
+  const [signedIn, setSignedIn] = useState(isAuthenticated);
+  const [admin, setAdmin] = useState(false);
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let request = 0;
+    let previous: string | null = null;
+    const sync = () => {
+      const token = isAuthenticated() ? localStorage.getItem('token') : null;
+      const id = ++request;
+      setSignedIn(!!token);
+      if (token !== previous) {
+        setAdmin(false);
+        setCount(0);
+        previous = token;
+      }
+      if (!token) return;
+      fetchCurrentUser().then(user => {
+        if (request === id) setAdmin(user.role === 'ADMIN');
+      }).catch(() => {});
+      fetchCart().then(cart => {
+        if (request === id) setCount(cart.itemCount);
+      }).catch(() => {});
+    };
+    const cartChanged = (event: Event) => setCount((event as CustomEvent<number>).detail);
+    sync();
+    const timer = window.setInterval(() => { if (!isAuthenticated() && previous) sync(); }, 60000);
+    window.addEventListener('focus', sync);
+    window.addEventListener('storage', sync);
+    window.addEventListener('auth-change', sync);
+    window.addEventListener('cart-change', cartChanged);
+    return () => {
+      request++;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('auth-change', sync);
+      window.removeEventListener('cart-change', cartChanged);
+    };
+  }, []);
+  return { signedIn, admin, count };
+}
+
+export function Header() {
+  const { signedIn, admin, count } = useShopSession();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [categories, setCategories] = useState<Category[]>(getCachedCategories);
+  const [panel, setPanel] = useState<'products' | 'account' | 'search' | null>(null);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const header = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const query = new URLSearchParams(location.search).get('search') ?? '';
+  const close = () => { trigger.current = null; setPanel(null); drawer.current?.close(); };
 
   useEffect(() => {
-    let isMounted = true;
+    let active = true;
+    fetchCategories().then(data => { if (active) setCategories(data); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
-    const load = async () => {
-      try {
-        const data = await fetchCategories();
-        if (isMounted) {
-          setProductCategories(data);
-        }
-      } catch (err) {
-        console.error('Load categories error:', err);
-        if (isMounted) {
-          setProductCategories(getCachedCategories());
-        }
-      } finally {
-        if (isMounted) {
-          setProductLoading(false);
-        }
+  useEffect(() => {
+    const dismiss = (e: Event) => {
+      if (e.target instanceof Node && !header.current?.contains(e.target)) close();
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !drawer.current?.open && trigger.current) {
+        setPanel(null);
+        trigger.current.focus();
+        trigger.current = null;
       }
     };
-
-    load();
-
+    const breakpoint = window.matchMedia('(min-width: 1200px)');
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', escape);
+    breakpoint.addEventListener('change', close);
     return () => {
-      isMounted = false;
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', escape);
+      breakpoint.removeEventListener('change', close);
     };
   }, []);
-
-  return (
-    <header className="bg-black/70 backdrop-blur-md text-white sticky top-0 z-50 border-b border-slate-800 shadow-[0_4px_20px_-5px_rgba(0,0,0,0.3)]">
-      <style>{`
-        @keyframes slideDown {
-          from {
-            opacity: 0;
-            transform: translateY(-8px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        .dropdown-menu {
-          animation: slideDown 0.2s ease-out;
-        }
-      `}</style>
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-16 h-20 md:h-24 flex items-center justify-between">
-        <Link to="/" className="text-2xl font-bold tracking-widest text-white uppercase font-noto-serif">
-          Melody House
-        </Link>
-
-        <nav className="hidden lg:flex items-center gap-8 relative">
-          {/* Sản phẩm Dropdown */}
-          <div
-            className="relative group"
-            onMouseEnter={() => setHoveredMenu('products')}
-            onMouseLeave={() => {
-              setHoveredMenu(null);
-              setHoveredItem(null);
-            }}
-          >
-              <a href="/products" className={`flex items-center gap-1 px-3 py-2 rounded-lg transition-all duration-200 ${
-              hoveredMenu === 'products'
-                ? 'bg-amber-900/40 text-amber-400'
-                : 'text-gray-300 hover:text-white'
-            }`}>
-              Sản phẩm
-              <span className={`material-symbols-outlined text-lg transition-transform duration-200 ${hoveredMenu === 'products' ? 'rotate-180' : ''}`}>expand_more</span>
-              </a>
-            {hoveredMenu === 'products' && (
-              <div className="dropdown-menu absolute top-full left-0 mt-0 bg-white border border-gray-200 rounded-xl shadow-xl py-3 w-56 z-50">
-                {productLoading ? (
-                  <div className="px-4 py-3 text-sm text-slate-500">Đang tải...</div>
-                ) : (
-                  productCategories.map((category) => (
-                    <a
-                      key={category.id}
-                      href={`/products?category=${encodeURIComponent(category.name)}`}
-                      onMouseEnter={() => setHoveredItem(category.name)}
-                      onMouseLeave={() => setHoveredItem(null)}
-                      className={`block px-4 py-3 transition-all duration-150 border-l-3 ${
-                        hoveredItem === category.name
-                          ? 'border-l-amber-500 bg-amber-50 text-amber-600 translate-x-1'
-                          : 'border-l-transparent text-slate-700 hover:text-slate-900'
-                      }`}
-                    >
-                      {category.name}
-                    </a>
-                  ))
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Khóa học Dropdown */}
-          <div
-            className="relative group"
-            onMouseEnter={() => setHoveredMenu('courses')}
-            onMouseLeave={() => {
-              setHoveredMenu(null);
-              setHoveredItem(null);
-            }}
-          >
-            <button className={`flex items-center gap-1 px-3 py-2 rounded-lg transition-all duration-200 ${
-              hoveredMenu === 'courses'
-                ? 'bg-amber-900/40 text-amber-400'
-                : 'text-gray-300 hover:text-white'
-            }`}>
-              Khóa học
-              <span className={`material-symbols-outlined text-lg transition-transform duration-200 ${hoveredMenu === 'courses' ? 'rotate-180' : ''}`}>expand_more</span>
-            </button>
-            {hoveredMenu === 'courses' && (
-              <div className="dropdown-menu absolute top-full left-0 mt-0 bg-white border border-gray-200 rounded-xl shadow-xl py-3 w-56 z-50">
-                {courseCategories.map((category) => (
-                  <a
-                    key={category}
-                    href="#"
-                    onMouseEnter={() => setHoveredItem(category)}
-                    onMouseLeave={() => setHoveredItem(null)}
-                    className={`block px-4 py-3 transition-all duration-150 border-l-3 ${
-                      hoveredItem === category
-                        ? 'border-l-amber-500 bg-amber-50 text-amber-600 translate-x-1'
-                        : 'border-l-transparent text-slate-700 hover:text-slate-900'
-                    }`}
-                  >
-                    {category}
-                  </a>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Lịch học */}
-          <a href="#" className="text-gray-300 hover:text-white transition-colors px-3 py-2 rounded-lg">
-            Lịch học
-          </a>
-        </nav>
-
-        <div className="flex items-center gap-6">
-          <div className="relative group hidden xl:block">
-            <input
-              type="text"
-              placeholder="Tìm kiếm nhạc cụ..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={handleSearch}
-              className="pl-4 pr-10 py-2 bg-white border-none rounded-full text-sm text-slate-900 placeholder-gray-500 focus:ring-1 focus:ring-amber-500 w-64 transition-all"
-            />
-            <span className="material-symbols-outlined absolute right-3 top-2 text-slate-400 text-xl">search</span>
-          </div>
-          {/* Auth actions: show login/register when not authenticated, profile when authenticated */}
-          <AuthActions />
-          <Link to="/cart" className="hover:bg-slate-800 transition-all duration-300 p-2 rounded-full active:scale-[0.98] relative">
-            <span className="material-symbols-outlined text-white">shopping_cart</span>
-            <span className="absolute top-1 right-1 w-2 h-2 bg-amber-600 rounded-full"></span>
-          </Link>
-        </div>
-      </div>
-    </header>
-  );
-};
-
-function AuthActions() {
-  const [authed, setAuthed] = useState(() => isAuthenticated());
 
   useEffect(() => {
-    const syncAuth = () => setAuthed(isAuthenticated());
-    syncAuth();
-
-    const timer = window.setInterval(syncAuth, 60_000);
-    window.addEventListener('focus', syncAuth);
-    window.addEventListener('auth-change', syncAuth);
-
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', syncAuth);
-      window.removeEventListener('auth-change', syncAuth);
-    };
+    const onBack = () => close();
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
   }, []);
 
-  if (!authed) {
-    return (
-      <div className="hidden lg:flex items-center gap-3">
-        <Link to="/login" className="text-sm text-slate-200 hover:text-white transition-colors">Đăng nhập</Link>
-        <Link to="/register" className="text-sm font-semibold bg-amber-600 text-white px-3 py-2 rounded-md hover:brightness-95 transition">Đăng ký</Link>
-      </div>
-    );
-  }
-
+  const toggle = (name: NonNullable<typeof panel>, button: HTMLButtonElement) => {
+    trigger.current = panel === name ? null : button;
+    setPanel(panel === name ? null : name);
+  };
+  const privatePath = (path: string) => signedIn ? path : '/login';
+  const catalogue = categories.map(category => (
+    <Link key={category.id} to={'/products?category=' + encodeURIComponent(category.name)}>{category.name}</Link>
+  ));
+  const account = signedIn ? <>
+    <Link to="/profile"><StoreIcon name="user" />Tài khoản</Link>
+    {admin && <Link to="/admin"><StoreIcon name="grid" />Quản trị cửa hàng</Link>}
+    <button onClick={() => { close(); logout(); navigate('/'); }}><StoreIcon name="logout" />Đăng xuất</button>
+  </> : <>
+    <Link to="/login"><StoreIcon name="user" />Đăng nhập</Link>
+    <Link to="/register">Tạo tài khoản<StoreIcon name="arrow" size={18} /></Link>
+  </>;
   return (
-    <Link to="/profile" className="hover:bg-slate-800 transition-all duration-300 p-2 rounded-full active:scale-[0.98]">
-      <span className="material-symbols-outlined text-white">person</span>
-    </Link>
+    <header ref={header} className="mh-header" onSubmit={close}
+      onClick={e => { if ((e.target as Element).closest('a')) close(); }}>
+      <div className="mh-bar">
+        <button className="mh-action mh-mobile" aria-label="Mở menu" aria-haspopup="dialog" onClick={() => {
+          setPanel(null); drawer.current?.showModal();
+        }}><StoreIcon name="menu" /></button>
+        <Brand />
+        <nav aria-label="Điều hướng chính" className="mh-nav">
+          <NavLink to="/" end>Trang chủ</NavLink>
+          <div className="mh-catalog">
+            <NavLink to="/products" className={location.pathname.startsWith('/product/') ? 'active' : undefined}>Sản phẩm</NavLink>
+            <button aria-label="Danh mục sản phẩm" aria-expanded={panel === 'products'} aria-controls="mh-categories"
+              onClick={e => toggle('products', e.currentTarget)}><StoreIcon name="down" size={16} /></button>
+            {panel === 'products' && <div className="mh-panel mh-categories" id="mh-categories">
+              <Link className="mh-all" to="/products">Tất cả sản phẩm<StoreIcon name="arrow" size={18} /></Link>
+              <div>{catalogue}</div>
+            </div>}
+          </div>
+          <NavLink to="/courses">Khóa học</NavLink>
+          <NavLink to="/schedule">Lịch học</NavLink>
+          <Link to={privatePath('/orders')} className={location.pathname.startsWith('/orders') ? 'active' : ''}>Đơn hàng</Link>
+        </nav>
+        <div className="mh-tools">
+          <Search initial={query} />
+          {!location.pathname.startsWith('/admin') && <StoreMusic />}
+          <button className="mh-action mh-mobile" aria-label="Mở tìm kiếm" aria-expanded={panel === 'search'}
+            onClick={e => toggle('search', e.currentTarget)}><StoreIcon name={panel === 'search' ? 'close' : 'search'} /></button>
+          <Link aria-label="Yêu thích" title="Yêu thích" className="mh-action mh-wide" to={privatePath('/favorite')}><StoreIcon name="heart" /></Link>
+          <Link aria-label={count ? 'Giỏ hàng, ' + count + ' sản phẩm' : 'Giỏ hàng'} title="Giỏ hàng" className="mh-action" to={privatePath('/cart')}>
+            <StoreIcon name="bag" />{count > 0 && <span className="mh-count">{count > 99 ? '99+' : count}</span>}
+          </Link>
+          <div className="mh-account mh-wide">
+            {signedIn ? <button className="mh-action" aria-label="Tài khoản" aria-expanded={panel === 'account'}
+              onClick={e => toggle('account', e.currentTarget)}><StoreIcon name="user" /></button>
+              : <Link to="/login" className="mh-signin"><StoreIcon name="user" size={18} />Đăng nhập</Link>}
+            {panel === 'account' && <div className="mh-panel mh-list">{account}</div>}
+          </div>
+        </div>
+      </div>
+      {panel === 'search' && <div className="mh-search-row"><Search initial={query} focus /></div>}
+      <dialog className="mh-drawer" aria-label="Menu chính" ref={drawer} onClick={e => {
+        if (e.target === drawer.current) close();
+      }}>
+        <div className="mh-sheet">
+          <div className="mh-sheet-top"><Brand /><button className="mh-action" aria-label="Đóng menu" onClick={close}><StoreIcon name="close" /></button></div>
+          <Search initial={query} />
+          <nav className="mh-list" aria-label="Điều hướng di động">
+            <NavLink to="/" end><StoreIcon name="home" />Trang chủ</NavLink>
+            <details>
+              <summary><StoreIcon name="grid" />Sản phẩm<StoreIcon name="down" size={18} /></summary>
+              <Link to="/products">Tất cả sản phẩm</Link>{catalogue}
+            </details>
+            <NavLink to="/courses"><StoreIcon name="music" />Khóa học</NavLink>
+            <NavLink to="/schedule"><StoreIcon name="calendar" />Lịch học</NavLink>
+            <Link to={privatePath('/orders')}><StoreIcon name="orders" />Đơn hàng</Link>
+            <Link to={privatePath('/favorite')}><StoreIcon name="heart" />Yêu thích</Link>
+            <Link to={privatePath('/cart')}><StoreIcon name="bag" />Giỏ hàng {count > 0 && '(' + count + ')'}</Link>
+            <hr />{account}
+          </nav>
+        </div>
+      </dialog>
+    </header>
   );
 }

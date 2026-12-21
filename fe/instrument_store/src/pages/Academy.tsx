@@ -1,0 +1,279 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { academy, dayLabel, lessonTime, type Course, type Enrollment, type Lesson, type Plan } from '../services/academy';
+import { isAuthenticated } from '../services/auth';
+import { StoreIcon } from '../components/StoreIcon';
+import './Academy.css';
+
+function useData<T>(path:string) {
+  const [data,setData] = useState<T>();
+  const [error,setError] = useState('');
+  const [version,reload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    academy<T>(path).then(value => {
+      if (live) { setData(value); setError(''); }
+    }).catch(() => { if (live) setError('Chưa tải được dữ liệu. Vui lòng thử lại.'); });
+    return () => { live = false; };
+  }, [path,version]);
+  const refresh = () => reload(v => v + 1);
+  const status = error ? <p role="alert">{error} <button onClick={refresh}>Tải lại</button></p>
+    : !data ? <p role="status">Đang tải…</p> : null;
+  return {data,refresh,status};
+}
+
+function useAction() {
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  async function run(action:()=>Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try { await action(); }
+    catch (err) { setError(err instanceof Error ? err.message : 'Không thể lưu.'); }
+    finally { setBusy(false); }
+  }
+  return {busy,run,warning:error && <p role="alert">{error}</p>};
+}
+
+export function Courses() {
+  const {data,status} = useData<Course[]>('/courses');
+  const [params,setParams] = useSearchParams();
+  const selected = params.get('course');
+  const {busy,run,warning} = useAction();
+  const navigate = useNavigate();
+  return <div className="academy">
+    <div className="ac-heading">
+      <div><small>Melody House · Lớp cá nhân</small><h1>Khóa học nhạc cụ</h1></div>
+      <Link to="/schedule"><StoreIcon name="calendar" /> Lịch học của tôi</Link>
+    </div>
+    <p>Chọn nhạc cụ và gửi khung giờ bạn có thể học. Cửa hàng sẽ xếp lịch và cập nhật trong mục Lịch học.</p>
+    {status}
+    {data?.length === 0 && <p>Hiện chưa có khóa mở đăng ký.</p>}
+    <div className="ac-grid">
+      {data?.map((course,i) => <article key={course.id} className="ac-course">
+        <div className="ac-art" aria-hidden="true">
+          <span>{course.title.slice(0,1)}</span>
+          <svg width="100%" height="100%" viewBox="0 0 320 144" preserveAspectRatio="none" fill="none">
+            {Array.from({length:12},(_,j) => <path key={j} stroke="currentColor"
+              d={`M-10 ${54+j*7} C80 ${-25+j*11} 185 ${200-j*9} 330 ${15+j*5}`} />)}
+          </svg>
+          <b>0{i+1}</b>
+        </div>
+        <div className="ac-content">
+          <h2>{course.title}</h2><p>{course.description}</p>
+          {selected === course.id && isAuthenticated() ?
+            <form onSubmit={event => {
+              event.preventDefault();
+              const availability = new FormData(event.currentTarget).get('availability');
+              run(async () => {
+                await academy('/academy/enrollments','POST',{courseId:course.id,availability});
+                navigate('/schedule');
+              });
+            }}>
+              <label>Khung giờ bạn có thể học
+                <textarea name="availability" required maxLength={400} placeholder="Ví dụ, tối thứ Ba và thứ Năm sau 18h" />
+              </label>
+              {warning}
+              <button className="ac-primary" disabled={busy}>Gửi đăng ký</button>
+              <button type="button" disabled={busy} onClick={() => setParams({})}>Đóng</button>
+            </form>
+            : <button className="ac-primary" disabled={busy} onClick={() => {
+              if (!isAuthenticated()) navigate('/login',{state:{from:{pathname:'/courses',search:'?course='+course.id}}});
+              else setParams({course:course.id});
+            }}>Đăng ký học <StoreIcon name="arrow" size={17}/></button>}
+        </div>
+      </article>)}
+    </div>
+  </div>;
+}
+
+function title(plan:Plan, enrollment:Enrollment) {
+  return plan.courses.find(c => c.id === enrollment.courseId)?.title;
+}
+function student(e:Enrollment) {
+  return e.name ? e.name + ' · ' + e.email : e.email;
+}
+function useClock() {
+  const [now,setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()),30000);
+    return () => window.clearInterval(timer);
+  },[]);
+  return now;
+}
+
+type Controls = {edit:(lesson:Lesson)=>void; cancel:(lesson:Lesson)=>void};
+function Agenda({plan,controls,filter=''}:{plan:Plan; controls?:Controls; filter?:string}) {
+  const [tab,setTab] = useState('Sắp tới');
+  const [date,setDate] = useState('');
+  const now = useClock();
+  const entries = new Map(plan.enrollments.map(e=>[e.id,e]));
+  const list = plan.lessons.filter(l => {
+    const e = entries.get(l.enrollmentId);
+    if (!e || (date && !l.start.startsWith(date))) return false;
+    if (filter && ![student(e),title(plan,e),l.teacher,l.room].join(' ').toLowerCase().includes(filter)) return false;
+    if (tab === 'Đã hủy') return l.cancelled;
+    return !l.cancelled && (lessonTime(l.end)>now) === (tab==='Sắp tới');
+  });
+  if (tab !== 'Sắp tới') list.reverse();
+  return <section>
+    <div className="ac-line">
+      <div className="ac-tabs">{['Sắp tới','Đã qua','Đã hủy'].map(t =>
+        <button key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}</div>
+      <div><input aria-label="Lọc theo ngày học" type="date" value={date} onChange={e=>setDate(e.target.value)}/>
+        {date && <button onClick={()=>setDate('')}>Tất cả ngày</button>}</div>
+    </div>
+    <p>Giờ Việt Nam (GMT+7)</p>
+    {list.length===0 && <p className="ac-empty">Không có buổi học trong mục này.</p>}
+    {list.map((lesson,i)=>{
+      const entry = entries.get(lesson.enrollmentId)!;
+      const day = lesson.start.slice(0,10);
+      return <div key={lesson.id}>
+        {day !== list[i-1]?.start.slice(0,10) && <h3>{dayLabel(lesson.start)}</h3>}
+        <article className="ac-row">
+          <strong>{lesson.start.slice(11,16)} – {lesson.end.slice(11,16)}
+            {lesson.end.slice(0,10)!==day && ' (+1 ngày)'}</strong>
+          <div className="ac-grow">
+            <b>{title(plan,entry)}</b>{controls && <p>{student(entry)}</p>}
+            <p>Giáo viên {lesson.teacher} · {lesson.room}</p>
+          </div>
+          {lesson.cancelled ? <span>Đã hủy</span> : lessonTime(lesson.start)<=now ?
+            lessonTime(lesson.end)>now && <span>Đang học</span> : controls && <div>
+              <button onClick={()=>controls.edit(lesson)}>Đổi lịch</button>
+              <button onClick={()=>controls.cancel(lesson)}>Hủy buổi</button>
+            </div>}
+        </article>
+      </div>;
+    })}
+  </section>;
+}
+
+export function MySchedule() {
+  const {data,refresh,status} = useData<Plan>('/academy/me');
+  const now = useClock();
+  return <div className="academy">
+    <div className="ac-heading"><div><small>Melody House</small><h1>Lịch học của tôi</h1></div>
+      <Link to="/courses">Xem khóa học <StoreIcon name="arrow" size={18}/></Link></div>
+    {status}
+    {data && <>
+      <div className="ac-line"><h2>Khóa đã đăng ký</h2><button onClick={refresh}>Cập nhật lịch</button></div>
+      {!data.enrollments.length && <p>Bạn chưa đăng ký khóa học nào.</p>}
+      {data.enrollments.map(e=>{
+        const count = data.lessons.filter(l=>l.enrollmentId===e.id && !l.cancelled && lessonTime(l.end)>now).length;
+        return <div key={e.id} className="ac-row"><div className="ac-grow"><b>{title(data,e)}</b>
+          <p>Giờ rảnh · {e.availability}</p></div><strong>{count ? count+' buổi sắp tới' : 'Chờ xếp lịch'}</strong></div>;
+      })}
+      <Agenda plan={data}/>
+    </>}
+  </div>;
+}
+
+type Editor = {type:'course'; course?:Course} | {type:'lesson'; entry:Enrollment; lesson?:Lesson};
+
+function EditorForm({editor,close,saved}:{editor:Editor;close:()=>void;saved:()=>void}) {
+  const {busy,run,warning} = useAction();
+  const course = editor.type==='course' ? editor.course : undefined;
+  const lesson = editor.type==='lesson' ? editor.lesson : undefined;
+  const duration = lesson ? (lessonTime(lesson.end)-lessonTime(lesson.start))/60000 : 60;
+  function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    run(async () => {
+      if (editor.type==='course') {
+        await academy('/admin/academy/courses'+(course ? '/'+course.id : ''),course?'PUT':'POST',{
+          title:fields.get('title'),description:fields.get('description'),accepting:fields.has('accepting')
+        });
+      } else {
+        await academy('/admin/academy/lessons'+(lesson ? '/'+lesson.id : ''),lesson?'PUT':'POST',{
+          enrollmentId:editor.entry.id,start:fields.get('start'),minutes:Number(fields.get('minutes')),
+          weeks:lesson ? 1 : Number(fields.get('weeks')),teacher:fields.get('teacher'),room:fields.get('room')
+        });
+      }
+      saved();
+    });
+  }
+  return <form className="ac-editor" onSubmit={submit}>
+    {editor.type==='course' ? <>
+      <h2>{course?'Sửa khóa học':'Thêm khóa học'}</h2>
+      <label>Tên khóa học<input autoFocus name="title" required maxLength={100} defaultValue={course?.title}/></label>
+      <label>Nội dung<textarea name="description" required maxLength={800} defaultValue={course?.description}/></label>
+      <label><input type="checkbox" name="accepting" defaultChecked={course?.accepting ?? true}/> Mở đăng ký</label>
+    </> : <>
+      <h2>{lesson?'Đổi lịch buổi học':'Xếp lịch học'}</h2>
+      <b>{student(editor.entry)}</b>
+      <p>Giờ rảnh · {editor.entry.availability}</p>
+      <div className="ac-fields">
+        <label>Bắt đầu (giờ Việt Nam)<input autoFocus type="datetime-local" name="start" required defaultValue={lesson?.start.slice(0,16)}/></label>
+        <label>Thời lượng (phút)<input type="number" name="minutes" min="15" max="240" required defaultValue={duration}/></label>
+        <label>Giáo viên<input name="teacher" required maxLength={100} defaultValue={lesson?.teacher}/></label>
+        <label>Phòng học<input name="room" required maxLength={100} defaultValue={lesson?.room}/></label>
+        {!lesson && <label>Số buổi, mỗi tuần một buổi<input type="number" name="weeks" min="1" max="52" required defaultValue="1"/></label>}
+      </div>
+    </>}
+    {warning}
+    <button className="ac-primary" disabled={busy}>Lưu thay đổi</button>
+    <button type="button" onClick={close} disabled={busy}>Quay lại</button>
+  </form>;
+}
+
+export function AcademyAdmin() {
+  const {data:plan,status,refresh} = useData<Plan>('/admin/academy');
+  const [tab,setTab] = useState('Học viên');
+  const [editor,setEditor] = useState<Editor>();
+  const [search,setSearch] = useState('');
+  const [notice,setNotice] = useState('');
+  const {busy,run,warning} = useAction();
+  const now = useClock();
+  const filter = search.trim().toLowerCase();
+  function saved() {
+    setNotice('Đã lưu thay đổi.');
+    setEditor(undefined);
+    refresh();
+  }
+  if (!plan) return <div className="academy">{status}</div>;
+  const upcoming = new Set(plan.lessons.filter(l=>!l.cancelled && lessonTime(l.end)>now).map(l=>l.enrollmentId));
+  const entries = plan.enrollments.filter(e=>[student(e),title(plan,e)].join(' ').toLowerCase().includes(filter))
+    .sort((a,b)=>Number(upcoming.has(a.id))-Number(upcoming.has(b.id)));
+  return <div className="academy ac-admin">
+    <h1>Khóa học &amp; lịch học</h1>
+    {status}
+    {editor ? <>
+      {editor.type==='lesson' && <h3>{title(plan,editor.entry)}</h3>}
+      <EditorForm editor={editor} close={()=>setEditor(undefined)} saved={saved}/>
+    </> : <>
+      <div className="ac-line">
+        <div className="ac-tabs">{['Học viên','Lịch học','Khóa học'].map(t=>
+          <button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setSearch('');setNotice('');}}>{t}</button>)}</div>
+        <button onClick={refresh}>Tải lại</button>
+      </div>
+      {notice && <p role="status">{notice}</p>}{warning}
+      {tab!=='Khóa học' && <input type="search" aria-label="Tìm kiếm" className="ac-search" value={search}
+        onChange={e=>setSearch(e.target.value)} placeholder={tab==='Học viên'?'Tên, email hoặc khóa học':'Học viên, khóa, giáo viên hoặc phòng'}/>}
+      {tab==='Khóa học' && <>
+        <button className="ac-primary" onClick={()=>setEditor({type:'course'})}>+ Thêm khóa học</button>
+        {plan.courses.map(course=><div className="ac-row" key={course.id}>
+          <div className="ac-grow"><b>{course.title}</b><p>{course.description}</p></div>
+          <strong>{course.accepting?'Mở đăng ký':'Đã đóng'}</strong>
+          <button onClick={()=>setEditor({type:'course',course})}>Chỉnh sửa</button>
+        </div>)}
+      </>}
+      {tab==='Học viên' && <>
+        {!entries.length && <p className="ac-empty">Chưa có đăng ký phù hợp.</p>}
+        {entries.map(entry=><div key={entry.id} className="ac-row">
+          <div className="ac-grow"><strong>{title(plan,entry)} · {upcoming.has(entry.id)?'Đã có lịch':'Chờ xếp lịch'}</strong>
+            <div>{student(entry)}</div><p>Giờ rảnh · {entry.availability}</p></div>
+          <button onClick={()=>setEditor({type:'lesson',entry})}>Xếp lịch</button>
+        </div>)}
+      </>}
+      {tab==='Lịch học' && <Agenda plan={plan} filter={filter} controls={{
+        edit:lesson=>setEditor({type:'lesson',entry:plan.enrollments.find(e=>e.id===lesson.enrollmentId)!,lesson}),
+        cancel:lesson=>{
+          if (!busy && window.confirm('Hủy buổi học lúc '+lesson.start.slice(11,16)+' ngày '+dayLabel(lesson.start)+'?')) {
+            run(async ()=>{ await academy('/admin/academy/lessons/'+lesson.id,'DELETE'); saved(); });
+          }
+        }
+      }}/>}
+    </>}
+  </div>;
+}
