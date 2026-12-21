@@ -1,6 +1,17 @@
 # Nâng cấp database InstrumentStore
 
-Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V5.
+Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V6.
+
+## Địa chỉ nhận hàng và COD (V5 và V5.1)
+
+Sao lưu trước khi nâng cấp. Nếu đang ở V2, áp dụng các bước V3 và V4 bên dưới. Triển khai frontend và backend cùng đợt vì checkout yêu cầu thông tin người nhận và tổng tiền đã xem. Kiểm tra các phiên PayOS còn mở. Đơn và phiên cũ giữ nguyên, không tự lấy địa chỉ hiện tại của khách để điền vào đơn cũ.
+
+V5 lưu bản sao tên, điện thoại, địa chỉ và ghi chú giao hàng trong orders và payment_sessions. V5.1 trên PostgreSQL bật RLS và thu hồi quyền truy cập trực tiếp hai bảng này từ PUBLIC, anon và authenticated. Kiểm tra vai trò kết nối backend có quyền đọc và ghi qua RLS trước khi triển khai. Không ghi nội dung yêu cầu checkout vào log.
+
+- POST /orders/checkout/preview tính tổng theo giỏ hàng và voucher, chưa giữ hàng. Phí giao hàng hiện bằng 0.
+- POST /orders/checkout nhận productIds, couponCode nếu có, expectedTotal, paymentMethod (PAYOS hoặc COD) và delivery gồm recipient, phone, line1, ward, city, note tùy chọn.
+- Với COD, kiểm tra tồn kho và lượt voucher giảm ngay khi đặt. Đơn đang chuẩn bị cho phép khách yêu cầu hủy. Duyệt hủy sẽ trả hàng và lượt voucher, không phát sinh hoàn tiền.
+- Chuyển đơn COD sang đang giao vẫn chưa ghi doanh thu. Chỉ xác nhận đã giao với codCollected bằng true khi đã thu đủ tiền. Kiểm tra lịch sử và doanh thu sau thao tác này.
 
 ## Hủy đơn và chuyển khoản thủ công (V4 và V4.1)
 

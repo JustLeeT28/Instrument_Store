@@ -15,6 +15,7 @@ export type AdminOrder = {
   shippingFee: number;
   total: number;
   paymentMethod: string;
+  delivery?: import('./orders').Delivery | null;
   createdAt: string;
 };
 
@@ -26,6 +27,7 @@ export type AdminOrderListResponse = {
 };
 
 export type AdminOrderStatusInput = {
+  codCollected: boolean;
   status: OrderStatus;
 };
 
@@ -68,11 +70,11 @@ export async function fetchAdminOrders(page = 1, size = 10, status?: OrderStatus
   return res.json();
 }
 
-export async function updateAdminOrderStatus(orderId: string, status: OrderStatus): Promise<AdminOrder> {
+export async function updateAdminOrderStatus(orderId: string, status: OrderStatus, codCollected: boolean): Promise<AdminOrder> {
   const res = await fetch(`${API_BASE}/orders/admin/${encodeURIComponent(orderId)}/status`, {
     method: 'PATCH',
     headers: getAuthHeaders(),
-    body: JSON.stringify({ status } satisfies AdminOrderStatusInput),
+    body: JSON.stringify({ status, codCollected } satisfies AdminOrderStatusInput),
   });
 
   if (!res.ok) throw new Error(await readErrorMessage(res));

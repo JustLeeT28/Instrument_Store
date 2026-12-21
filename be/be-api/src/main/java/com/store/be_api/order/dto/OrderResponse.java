@@ -14,6 +14,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class OrderResponse {
+    private com.store.be_api.order.ShippingDetails delivery;
     private String id;
     private String orderCode;
     private String couponCode;

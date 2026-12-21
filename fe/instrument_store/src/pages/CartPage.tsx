@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { API_BASE } from '../services/api';
 import { fetchCart, removeCartItem, updateCartItem, type CartItem, type CartResponse } from '../services/cart';
-import { checkout } from '../services/orders';
+import { CheckoutDialog } from '../components/CheckoutDialog';
 import type { Product } from '../components/ProductCard';
 
 const formatCurrency = (value: number) =>
@@ -23,7 +23,6 @@ export const CartPage = () => {
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [checkingOut, setCheckingOut] = useState(false);
-  const [couponCode, setCouponCode] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
@@ -161,32 +160,6 @@ export const CartPage = () => {
       setSavingId(null);
     }
   };
-
-  const handleCheckout = useCallback(async () => {
-    const selected = Array.from(selectedIds);
-    if (selected.length === 0) {
-      setError('Vui long chon it nhat 1 san pham de thanh toan');
-      return;
-    }
-
-    try {
-      setCheckingOut(true);
-      setError('');
-      const result = await checkout(selected, couponCode.trim() || undefined);
-      if (!result.checkoutUrl) {
-        throw new Error('PayOS khong tra ve duong dan thanh toan');
-      }
-      window.location.assign(result.checkoutUrl);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Co loi xay ra');
-    } finally {
-      setCheckingOut(false);
-    }
-  }, [couponCode, selectedIds]);
-
-  const handleApplyCoupon = useCallback(() => {
-    setCouponCode((current) => current.trim().toUpperCase());
-  }, []);
 
   const summaryRows = useMemo(
     () => [
@@ -441,20 +414,16 @@ export const CartPage = () => {
 
               <button
                 type="button"
-                onClick={handleCheckout}
-                disabled={checkingOut || selectedCount === 0}
+                onClick={() => setCheckingOut(true)}
+                disabled={checkingOut || !!savingId || selectedCount === 0}
                 className="flex w-full items-center justify-center gap-3 rounded-full bg-slate-950 px-6 py-4 text-sm font-bold uppercase tracking-[0.18em] text-white shadow-lg transition-all hover:bg-slate-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {checkingOut
-                  ? 'Đang xử lý...'
-                  : selectedCount > 0
-                    ? `Thanh toán (${selectedCount})`
-                    : 'Thanh toán ngay'}
+                Tiếp tục thanh toán ({selectedCount})
                 <span className="material-symbols-outlined text-[18px]">lock</span>
               </button>
 
               <p className="mt-3 text-center text-sm leading-5 text-slate-600">
-                Sản phẩm và lượt dùng voucher được giữ trong 15 phút kể từ khi tạo phiên thanh toán PayOS.
+                Nhập mã giảm giá, địa chỉ nhận hàng và chọn PayOS hoặc COD ở bước tiếp theo.
               </p>
               <div className="mt-8 space-y-3 text-sm text-slate-600">
                 <div className="flex items-center gap-3">
@@ -472,30 +441,7 @@ export const CartPage = () => {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/70 bg-white/90 p-5 shadow-[0_10px_30px_rgba(15,23,42,0.05)] backdrop-blur">
-              <p className="mb-4 text-[12px] font-bold uppercase tracking-[0.2em] text-slate-600">Mã giảm giá</p>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Nhập mã của bạn"
-                    value={couponCode}
-                    onChange={(event) => setCouponCode(event.target.value)}
-                  className="min-w-0 flex-1 rounded-full border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
-                />
-                <button
-                  type="button"
-                    onClick={handleApplyCoupon}
-                  className="rounded-full border border-slate-900 px-5 py-3 text-sm font-bold text-slate-900 transition-all hover:bg-slate-900 hover:text-white"
-                >
-                  Áp dụng
-                </button>
-              </div>
-                {couponCode.trim() && (
-                  <p className="mt-3 text-xs text-slate-500">
-                    Voucher <span className="font-semibold text-slate-900">{couponCode.trim().toUpperCase()}</span> sẽ được kiểm tra khi thanh toán.
-                  </p>
-                )}
-            </div>
+            {checkingOut && <CheckoutDialog items={selectedItems} onClose={() => setCheckingOut(false)} />}
           </aside>
         </div>
 

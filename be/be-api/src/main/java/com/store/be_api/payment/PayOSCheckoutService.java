@@ -13,6 +13,7 @@ import com.store.be_api.order.OrderStatusHistory;
 import com.store.be_api.order.OrderStatusHistoryRepository;
 import com.store.be_api.order.PaymentStatus;
 import com.store.be_api.order.dto.CheckoutResponse;
+import com.store.be_api.order.dto.CheckoutRequest;
 import com.store.be_api.user.User;
 import com.store.be_api.user.UserRepository;
 import java.math.BigDecimal;
@@ -75,11 +76,40 @@ public class PayOSCheckoutService {
 
     private record CheckoutPlan(Order order, List<OrderItem> items, OffsetDateTime expiresAt, String existingUrl) {}
 
-    public CheckoutResponse createCheckout(Authentication authentication, List<UUID> productIds, String couponCode) {
+    public record Quote(BigDecimal subtotal, BigDecimal discountAmount, BigDecimal shippingFee, BigDecimal total) {}
+    private record Pricing(Quote quote, Coupon coupon) {}
+
+    private Pricing price(List<PaymentSessionItemSnapshot> snapshots, String couponCode) {
+        BigDecimal subtotal = snapshots.stream().map(PaymentSessionItemSnapshot::getLineTotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        Coupon coupon = resolveCoupon(couponCode, subtotal);
+        BigDecimal total = subtotal.subtract(calculateDiscountAmount(subtotal, coupon)).setScale(0, RoundingMode.HALF_UP);
+        if (total.signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tổng thanh toán phải lớn hơn 0");
+        }
+        return new Pricing(new Quote(subtotal, subtotal.subtract(total), BigDecimal.ZERO, total), coupon);
+    }
+
+    public Quote preview(Authentication auth, List<UUID> ids, String couponCode) {
+        validateSelection(ids);
+        return transactions.execute(tx -> price(inventory.lockCartItems(getAuthenticatedUser(auth).getId(),
+                Set.copyOf(ids)), couponCode).quote());
+    }
+
+    private void validateSelection(List<UUID> productIds) {
         if (productIds == null || productIds.isEmpty() || new HashSet<>(productIds).size() != productIds.size()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Danh sách sản phẩm không hợp lệ");
         }
-        CheckoutPlan plan = transactions.execute(tx -> reserve(authentication, productIds, couponCode));
+    }
+
+    public CheckoutResponse createCheckout(Authentication authentication, List<UUID> productIds, CheckoutRequest request) {
+        validateSelection(productIds);
+        boolean cod = "COD".equals(request.getPaymentMethod());
+        if (!cod && !"PAYOS".equals(request.getPaymentMethod())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phương thức thanh toán không hợp lệ");
+        }
+        CheckoutPlan plan = transactions.execute(tx -> prepare(authentication, productIds, request, cod));
+        if (cod) return CheckoutResponse.builder().orderId(plan.order().getId()).build();
         long code = plan.order().getPayosOrderCode();
         String url = plan.existingUrl();
         if (url == null) {
@@ -98,7 +128,8 @@ public class PayOSCheckoutService {
         return CheckoutResponse.builder().checkoutUrl(url).payosOrderCode(code).expiresAt(plan.expiresAt()).build();
     }
 
-    private CheckoutPlan reserve(Authentication authentication, List<UUID> productIds, String couponCode) {
+    private CheckoutPlan prepare(Authentication authentication, List<UUID> productIds, CheckoutRequest request, boolean cod) {
+        String couponCode = request.getCouponCode();
         User user = getAuthenticatedUser(authentication);
         Set<UUID> selected = new HashSet<>(productIds);
         var snapshots = inventory.lockCartItems(user.getId(), selected);
@@ -108,7 +139,9 @@ public class PayOSCheckoutService {
         if (existing != null) {
             String requested = couponCode == null ? "" : couponCode.trim();
             String held = existing.getCouponCode() == null ? "" : existing.getCouponCode();
-            if (existing.getCheckoutUrl() == null || !existing.getExpiresAt().isAfter(OffsetDateTime.now())
+            if (cod || !java.util.Objects.equals(request.getDelivery(), existing.getDelivery())
+                    || existing.getTotal().compareTo(request.getExpectedTotal()) != 0
+                    || existing.getCheckoutUrl() == null || !existing.getExpiresAt().isAfter(OffsetDateTime.now())
                     || !requested.equalsIgnoreCase(held) || !existing.getItemsJson().equals(writeJson(snapshots))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Các sản phẩm này đang được giữ. Vui lòng hoàn tất phiên trước hoặc chờ hết hạn.");
@@ -116,65 +149,52 @@ public class PayOSCheckoutService {
             return new CheckoutPlan(Order.builder().payosOrderCode(existing.getPayosOrderCode()).build(),
                     List.of(), existing.getExpiresAt(), existing.getCheckoutUrl());
         }
-        inventory.reserve(snapshots);
-        BigDecimal subtotal = snapshots.stream().map(PaymentSessionItemSnapshot::getLineTotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        Coupon coupon = resolveCoupon(couponCode, subtotal);
-        if (coupon != null) coupon.setReservedQty(coupon.getReservedQty() + 1);
-        BigDecimal discountAmount = coupon != null ? calculateDiscountAmount(subtotal, coupon) : BigDecimal.ZERO;
-        BigDecimal total = subtotal.subtract(discountAmount).setScale(0, RoundingMode.HALF_UP);
-        if (total.signum() <= 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Số tiền PayOS phải lớn hơn 0");
+        Pricing pricing = price(snapshots, couponCode);
+        Quote quote = pricing.quote();
+        if (quote.total().compareTo(request.getExpectedTotal()) != 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Tổng tiền đã thay đổi. Vui lòng kiểm tra lại giỏ hàng.");
         }
-        discountAmount = subtotal.subtract(total);
+        inventory.allocate(snapshots, cod);
+        Coupon coupon = pricing.coupon();
+        if (coupon != null) {
+            if (cod) coupon.setQuantity(coupon.getQuantity() - 1);
+            else coupon.setReservedQty(coupon.getReservedQty() + 1);
+        }
+        Order order = Order.builder().id(UUID.randomUUID()).orderCode(buildOrderCode()).user(user)
+                .paymentMethod(request.getPaymentMethod()).status(OrderStatus.PREPARING)
+                .paymentStatus(PaymentStatus.PENDING).delivery(request.getDelivery())
+                .couponId(coupon == null ? null : coupon.getId()).subtotal(quote.subtotal())
+                .discountAmount(quote.discountAmount()).shippingFee(quote.shippingFee()).total(quote.total()).build();
+        if (cod) {
+            saveOrder(order, snapshots);
+            return new CheckoutPlan(order, List.of(), null, null);
+        }
 
         UUID sessionId = UUID.randomUUID();
         long payosOrderCode = generatePayOSOrderCode(sessionId);
 
-        Order transientOrder = Order.builder()
-                .id(sessionId)
-                .orderCode(buildOrderCode())
-                .payosOrderCode(payosOrderCode)
-                .subtotal(subtotal)
-                .discountAmount(discountAmount)
-                .shippingFee(BigDecimal.ZERO)
-                .total(total)
-                .user(user)
-                .status(OrderStatus.PREPARING)
-                .paymentMethod("PAYOS")
-                .build();
-
-        List<OrderItem> transientOrderItems = new ArrayList<>();
-        for (PaymentSessionItemSnapshot snapshot : snapshots) {
-            transientOrderItems.add(OrderItem.builder()
-                    .productName(snapshot.getProductName())
-                    .variantName(snapshot.getVariantName())
-                    .unitPrice(snapshot.getUnitPrice())
-                    .quantity(snapshot.getQuantity())
-                    .lineTotal(snapshot.getLineTotal())
-                    .build());
-        }
-
+        order.setPayosOrderCode(payosOrderCode);
         OffsetDateTime expiresAt = OffsetDateTime.now().plusMinutes(15).withNano(0);
         PaymentSession session = PaymentSession.builder()
                 .user(user)
                 .payosOrderCode(payosOrderCode)
+                .delivery(request.getDelivery())
                 .holdKey(key)
                 .expiresAt(expiresAt)
                 .nextCheckAt(expiresAt)
                 .paymentMethod("PAYOS")
                 .couponId(coupon != null ? coupon.getId() : null)
                 .couponCode(coupon != null ? coupon.getCode() : null)
-                .subtotal(subtotal)
-                .discountAmount(discountAmount)
+                .subtotal(quote.subtotal())
+                .discountAmount(quote.discountAmount())
                 .shippingFee(BigDecimal.ZERO)
-                .total(total)
+                .total(quote.total())
                 .productIdsJson(writeJson(productIds))
                 .itemsJson(writeJson(snapshots))
                 .build();
         paymentSessionRepository.save(session);
 
-        return new CheckoutPlan(transientOrder, transientOrderItems, expiresAt, null);
+        return new CheckoutPlan(order, orderItems(order, snapshots), expiresAt, null);
     }
 
     private void releaseRejected(long code) {
@@ -330,6 +350,7 @@ public class PayOSCheckoutService {
                 .orderCode(buildOrderCode())
                 .status(OrderStatus.PREPARING)
                 .paymentMethod("PAYOS")
+                .delivery(session.getDelivery())
                 .shippingFee(session.getShippingFee())
                 .couponId(session.getCouponId())
                 .discountAmount(session.getDiscountAmount())
@@ -337,6 +358,11 @@ public class PayOSCheckoutService {
                 .total(session.getTotal())
                 .build();
 
+        saveOrder(order, snapshots);
+        return order;
+    }
+
+    private List<OrderItem> orderItems(Order order, List<PaymentSessionItemSnapshot> snapshots) {
         List<OrderItem> orderItems = new ArrayList<>();
         for (PaymentSessionItemSnapshot snapshot : snapshots) {
             orderItems.add(OrderItem.builder()
@@ -350,15 +376,18 @@ public class PayOSCheckoutService {
                     .build());
         }
 
-        order.setItems(orderItems);
+        return orderItems;
+    }
+
+    private void saveOrder(Order order, List<PaymentSessionItemSnapshot> snapshots) {
+        order.setItems(orderItems(order, snapshots));
         OffsetDateTime now = OffsetDateTime.now();
         order.setCreatedAt(now);
         order.setUpdatedAt(now);
         orderRepository.save(order);
-        history.save(new OrderStatusHistory(order, null, null, "PAYOS"));
+        history.save(new OrderStatusHistory(order, null, null, order.getPaymentMethod()));
 
-        cartService.removePurchased(user.getId(), snapshots);
-        return order;
+        cartService.removePurchased(order.getUser().getId(), snapshots);
     }
 
     private User getAuthenticatedUser(Authentication authentication) {

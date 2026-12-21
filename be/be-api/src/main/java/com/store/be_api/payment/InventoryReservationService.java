@@ -27,6 +27,7 @@ public class InventoryReservationService {
 
     // All paths lock products by UUID, then the coupon. Never call PayOS while holding these locks.
     public List<PaymentSessionItemSnapshot> lockCartItems(UUID userId, Set<UUID> ids) {
+        carts.lockCart(userId).orElseThrow(() -> conflict("Giỏ hàng trống"));
         var lines = carts.checkoutLines(userId, ids);
         if (lines.size() != ids.size()) {
             throw conflict("Giỏ hàng đã thay đổi. Vui lòng chọn lại sản phẩm.");
@@ -47,12 +48,13 @@ public class InventoryReservationService {
         return snapshots;
     }
 
-    public void reserve(List<PaymentSessionItemSnapshot> items) {
+    public void allocate(List<PaymentSessionItemSnapshot> items, boolean cod) {
         for (var item : items) {
             // lockCartItems has loaded and locked these rows in this transaction.
             Product p = products.getReferenceById(item.getProductId());
             checkAvailable(p, item.getQuantity());
-            p.setReservedQty(p.getReservedQty() + item.getQuantity());
+            if (cod) p.setStockQty(p.getStockQty() - item.getQuantity());
+            else p.setReservedQty(p.getReservedQty() + item.getQuantity());
         }
     }
 

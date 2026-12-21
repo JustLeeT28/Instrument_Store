@@ -49,8 +49,15 @@ public class Order {
     @Builder.Default
     private PaymentStatus paymentStatus = PaymentStatus.REVIEW_REQUIRED;
 
+    @jakarta.persistence.Embedded
+    private ShippingDetails delivery;
+
+    public boolean awaitingCod() {
+        return "COD".equals(paymentMethod) && paymentStatus == PaymentStatus.PENDING;
+    }
+
     public List<OrderStatus> allowedAdminStatuses() {
-        if (paymentStatus != PaymentStatus.PAID) return List.of();
+        if (paymentStatus != PaymentStatus.PAID && !awaitingCod()) return List.of();
         return switch (status) {
             case PREPARING -> List.of(OrderStatus.SHIPPING);
             case SHIPPING -> List.of(OrderStatus.DELIVERED);

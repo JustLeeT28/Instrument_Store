@@ -6,6 +6,12 @@ import com.store.be_api.cart.CartRepository;
 import com.store.be_api.coupon.Coupon;
 import com.store.be_api.coupon.CouponRepository;
 import com.store.be_api.order.OrderRepository;
+import com.store.be_api.order.OrderService;
+import com.store.be_api.order.OrderStatus;
+import com.store.be_api.order.PaymentStatus;
+import com.store.be_api.order.ShippingDetails;
+import com.store.be_api.order.dto.AdminUpdateOrderStatusRequest;
+import com.store.be_api.order.dto.CheckoutRequest;
 import com.store.be_api.order.dto.CheckoutResponse;
 import com.store.be_api.product.Product;
 import com.store.be_api.product.ProductRepository;
@@ -85,8 +91,103 @@ class ReservationTest {
         return UsernamePasswordAuthenticationToken.authenticated(user.getEmail(), null, List.of());
     }
 
+    @Autowired OrderService orderService;
+
+    private CheckoutRequest request(String method) {
+        return CheckoutRequest.builder().couponCode(coupon.getCode()).expectedTotal(BigDecimal.valueOf(10000))
+                .paymentMethod(method).delivery(new ShippingDetails("An", "0912345678", "12 A", "B", "C", "Gọi trước")).build();
+    }
+
+    @Autowired jakarta.validation.Validator validator;
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
+
+    @Test
+    void deliveryIsRequiredAndValidatedOnCheckout() throws Exception {
+        var valid = request("COD");
+        var decoded = json.readValue(json.writeValueAsBytes(valid), CheckoutRequest.class);
+        assertThat(decoded.getDelivery()).isEqualTo(valid.getDelivery());
+        assertThat(validator.validate(decoded)).isEmpty();
+        decoded.setDelivery(null);
+        assertThat(validator.validate(decoded)).isNotEmpty();
+        decoded.setDelivery(new ShippingDetails(" ", "123", "", "", "", "x".repeat(301)));
+        assertThat(validator.validate(decoded)).hasSize(6);
+    }
+
+    @Test
+    void concurrentCodSubmissionsCannotBuyTheSameCartTwice() throws Exception {
+        guitar.setStockQty(3);
+        products.save(guitar);
+        var start = new CyclicBarrier(2);
+        java.util.concurrent.Callable<Boolean> submit = () -> {
+            start.await(10, TimeUnit.SECONDS);
+            var cod = request("COD");
+            cod.setCouponCode(null);
+            cod.setExpectedTotal(BigDecimal.valueOf(11000));
+            try {
+                return checkout.createCheckout(buyer, List.of(guitar.getId()), cod).getOrderId() != null;
+            } catch (ResponseStatusException e) {
+                assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                return false;
+            }
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(submit);
+            var second = pool.submit(submit);
+            assertThat(List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        check(2,0,1,0);
+    }
+
+    @Test
+    void cashOnDeliveryConsumesOnceAndRequiresCollection() {
+        var ids = List.of(guitar.getId());
+        assertThat(checkout.preview(buyer, ids, coupon.getCode()).total()).isEqualByComparingTo("10000");
+        check(1,0,1,0);
+        var id = checkout.createCheckout(buyer, ids, request("COD")).getOrderId();
+        var order = orders.findById(id).orElseThrow();
+        assertThat(order.getDelivery()).isEqualTo(request("COD").getDelivery());
+        assertThat(order.getPaymentStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(order.getPayosOrderCode()).isNull();
+        assertThatThrownBy(() -> checkout.createCheckout(buyer, ids, request("COD")))
+                .isInstanceOf(ResponseStatusException.class);
+        check(0,0,0,0);
+        verifyNoInteractions(gateway);
+        var change = new AdminUpdateOrderStatusRequest();
+        change.setStatus(OrderStatus.SHIPPING);
+        assertThat(orderService.updateAdminOrderStatus(buyer, id, change).getPaymentStatus()).isEqualTo(PaymentStatus.PENDING);
+        change.setStatus(OrderStatus.DELIVERED);
+        assertThatThrownBy(() -> orderService.updateAdminOrderStatus(buyer, id, change))
+                .isInstanceOf(ResponseStatusException.class);
+        change.setCodCollected(true);
+        assertThat(orderService.updateAdminOrderStatus(buyer, id, change).getPaymentStatus()).isEqualTo(PaymentStatus.PAID);
+    }
+
+    @Test
+    void rejectsChangedTotalAndUnsupportedMethodWithoutAllocating() {
+        var request = request("COD");
+        request.setExpectedTotal(BigDecimal.ONE);
+        assertThatThrownBy(() -> checkout.createCheckout(buyer, List.of(guitar.getId()), request))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> checkout.createCheckout(buyer, List.of(guitar.getId()), request("OTHER")))
+                .isInstanceOf(ResponseStatusException.class);
+        check(1,0,1,0);
+    }
+
+    @Test
+    void activeLinkCannotSwitchAddressOrBecomeCod() {
+        reserve(buyer);
+        var changed = request("PAYOS");
+        changed.setDelivery(new ShippingDetails("An", "0912345678", "34 D", "B", "C", null));
+        assertThatThrownBy(() -> checkout.createCheckout(buyer, List.of(guitar.getId()), changed))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> checkout.createCheckout(buyer, List.of(guitar.getId()), request("COD")))
+                .isInstanceOf(ResponseStatusException.class);
+        check(1,1,1,1);
+    }
+
     private CheckoutResponse reserve(Authentication auth) {
-        return checkout.createCheckout(auth, List.of(guitar.getId()), coupon.getCode());
+        return checkout.createCheckout(auth, List.of(guitar.getId()), request("PAYOS"));
     }
 
     private void check(int stock, int held, int uses, int reservedUses) {
@@ -110,6 +211,7 @@ class ReservationTest {
         var result = checkout.confirmSuccessfulPayment(buyer, code);
         assertThat(checkout.confirmSuccessfulPayment(buyer, code)).isEqualTo(result);
         assertThat(result.success()).isTrue();
+        assertThat(orders.findById(result.orderId()).orElseThrow().getDelivery()).isEqualTo(request("PAYOS").getDelivery());
         check(0,0,0,0);
     }
 

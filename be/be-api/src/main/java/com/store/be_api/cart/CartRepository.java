@@ -8,6 +8,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import com.store.be_api.user.User;
 
 public interface CartRepository extends JpaRepository<Cart, UUID> {
+    @org.springframework.data.jpa.repository.Query(value = "select id from carts where user_id = ?1 for update", nativeQuery = true)
+    Optional<UUID> lockCart(UUID userId);
+
     interface CheckoutLine {
         UUID getCartItemId();
         UUID getProductId();

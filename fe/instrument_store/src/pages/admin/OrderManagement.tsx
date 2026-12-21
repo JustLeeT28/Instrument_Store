@@ -1,3 +1,4 @@
+import { DeliverySummary } from '../../components/DeliverySummary';
 import { useEffect, useMemo, useState } from 'react';
 import {
   fetchAdminOrders,
@@ -102,11 +103,14 @@ export function OrderManagement() {
     const nextStatus = draftStatuses[order.id] ?? order.status;
     if (nextStatus === order.status) return;
 
+    const codCollected = order.paymentMethod === 'COD' && order.paymentStatus === 'PENDING' && nextStatus === 'delivered';
+    if (codCollected && !window.confirm(`Đơn ${order.orderCode} đã giao thành công và đã thu đủ ${formatCurrency(order.total)} tiền COD?`)) return;
+
     setSavingId(order.id);
     setError(null);
 
     try {
-      const updated = await updateAdminOrderStatus(order.id, nextStatus);
+      const updated = await updateAdminOrderStatus(order.id, nextStatus, codCollected);
       setOrders((prev) => prev.map((item) => (item.id === order.id ? updated : item)));
       setDraftStatuses((prev) => ({ ...prev, [order.id]: updated.status }));
     } catch (err) {
@@ -205,6 +209,7 @@ export function OrderManagement() {
                       <div>
                         <p className="font-semibold text-slate-950">{order.customerName || 'Khong ro ten'}</p>
                         <p className="text-xs text-slate-500">{order.customerEmail || 'Khong ro email'}</p>
+                        {order.delivery && <DeliverySummary delivery={order.delivery} />}
                       </div>
                     </td>
                     <td className="px-5 py-4">

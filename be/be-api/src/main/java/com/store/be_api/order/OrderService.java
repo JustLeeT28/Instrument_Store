@@ -119,6 +119,12 @@ public class OrderService {
                     "Không thể chuyển từ " + previous.getLabel() + " sang " + next.getLabel()
                     + ". Vui lòng kiểm tra thanh toán và tải lại đơn hàng.");
         }
+        if (order.awaitingCod() && next == OrderStatus.DELIVERED) {
+            if (!request.isCodCollected()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Cần xác nhận đã thu đủ tiền COD");
+            }
+            order.setPaymentStatus(PaymentStatus.PAID);
+        }
         order.setStatus(next);
         history.save(new OrderStatusHistory(order, previous, actor.getId(), "ADMIN"));
         return toAdminResponse(order);
@@ -163,6 +169,7 @@ public class OrderService {
                 .orderCode(order.getDisplayOrderCode())
                 .couponCode(resolveCouponCode(order.getCouponId()))
                 .status(order.getStatus())
+                .delivery(order.getDelivery())
                 .paymentStatus(order.getPaymentStatus())
                 .subtotal(order.getSubtotal().doubleValue())
                 .discountAmount(order.getDiscountAmount().doubleValue())
@@ -185,6 +192,7 @@ public class OrderService {
         response.setCustomerName(order.getUser() != null ? order.getUser().getFullName() : null);
         response.setCustomerEmail(order.getUser() != null ? order.getUser().getEmail() : null);
         response.setStatus(order.getStatus());
+        response.setDelivery(order.getDelivery());
         response.setPaymentStatus(order.getPaymentStatus());
         boolean pending = order.getStatus() == OrderStatus.PREPARING && cancellations.existsByActiveOrderId(order.getId());
         response.setCancellationPending(pending);

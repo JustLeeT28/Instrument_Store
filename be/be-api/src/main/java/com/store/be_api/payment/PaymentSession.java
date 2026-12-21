@@ -30,6 +30,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class PaymentSession {
+    @jakarta.persistence.Embedded
+    private com.store.be_api.order.ShippingDetails delivery;
+
 
     @Id
     @Builder.Default

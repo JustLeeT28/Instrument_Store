@@ -1,3 +1,4 @@
+import { DeliverySummary } from '../components/DeliverySummary';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { fetchOrderById, PAYMENT_LABELS, type Order, type OrderStatus } from '../services/orders';
@@ -234,6 +235,8 @@ export const OrderDetailPage = () => {
                 <p className="text-sm text-slate-600">{PAYMENT_LABELS[order.paymentStatus]}</p>
               </div>
             </div>
+
+            {order.delivery && <DeliverySummary delivery={order.delivery} />}
 
             {/* Voucher */}
             {(order.couponCode || order.discountAmount > 0) && (

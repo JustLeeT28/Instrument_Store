@@ -4,6 +4,9 @@ import com.store.be_api.order.OrderStatus;
 
 import jakarta.validation.constraints.NotNull;
 public class AdminUpdateOrderStatusRequest {
+    @lombok.Getter @lombok.Setter
+    private boolean codCollected;
+
     @NotNull
     private OrderStatus status;
 

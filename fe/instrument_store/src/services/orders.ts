@@ -22,7 +22,17 @@ export type OrderItem = {
   image?: string | null;
 };
 
+export type Delivery = {
+  recipient: string;
+  phone: string;
+  line1: string;
+  ward: string;
+  city: string;
+  note?: string | null;
+};
+
 export type Order = {
+  delivery?: Delivery | null;
   id: string;
   orderCode: string;
   couponCode?: string | null;
@@ -47,10 +57,15 @@ export type OrderListResponse = {
 export type CheckoutRequest = {
   productIds: string[];
   couponCode?: string;
-  paymentMethod?: string;
+  paymentMethod: 'PAYOS' | 'COD';
+  delivery: Delivery;
+  expectedTotal: number;
 };
 
+export type Quote = Pick<Order, 'subtotal' | 'discountAmount' | 'shippingFee' | 'total'>;
+
 export type CheckoutResponse = {
+  orderId?: string | null;
   checkoutUrl?: string | null;
   payosOrderCode?: number | null;
   expiresAt?: string;
@@ -98,11 +113,21 @@ export async function fetchOrderById(orderId: string): Promise<Order> {
   return res.json();
 }
 
-export async function checkout(productIds: string[], couponCode?: string): Promise<CheckoutResponse> {
+export async function previewCheckout(productIds: string[], couponCode?: string): Promise<Quote> {
+  const res = await fetch(`${API_BASE}/orders/checkout/preview`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ productIds, couponCode }),
+  });
+  if (!res.ok) throw new Error(await readErrorMessage(res));
+  return res.json();
+}
+
+export async function checkout(request: CheckoutRequest): Promise<CheckoutResponse> {
   const res = await fetch(`${API_BASE}/orders/checkout`, {
     method: 'POST',
     headers: getAuthHeaders(),
-    body: JSON.stringify({ productIds, couponCode, paymentMethod: 'PAYOS' } satisfies CheckoutRequest),
+    body: JSON.stringify(request),
   });
 
   if (!res.ok) throw new Error(await readErrorMessage(res));

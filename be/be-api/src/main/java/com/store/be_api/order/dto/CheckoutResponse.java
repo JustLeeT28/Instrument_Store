@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class CheckoutResponse {
-    private OrderResponse order;
+    private java.util.UUID orderId;
     private String checkoutUrl;
     private Long payosOrderCode;
     private java.time.OffsetDateTime expiresAt;

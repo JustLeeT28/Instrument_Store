@@ -34,8 +34,18 @@ public class OrderController {
     private final OrderService orderService;
     private final PayOSCheckoutService payOSCheckoutService;
 
+    @PostMapping("/checkout/preview")
+    public PayOSCheckoutService.Quote preview(Authentication authentication, @RequestBody CheckoutRequest request) {
+        return payOSCheckoutService.preview(authentication, selectedProducts(request), request.getCouponCode());
+    }
+
     @PostMapping("/checkout")
-    public ResponseEntity<CheckoutResponse> checkout(Authentication authentication, @RequestBody CheckoutRequest request) {
+    public ResponseEntity<CheckoutResponse> checkout(Authentication authentication,
+            @jakarta.validation.Valid @RequestBody CheckoutRequest request) {
+        return ResponseEntity.ok(payOSCheckoutService.createCheckout(authentication, selectedProducts(request), request));
+    }
+
+    private List<UUID> selectedProducts(CheckoutRequest request) {
         List<UUID> productIds;
         try {
             productIds = request.getProductIds() == null ? List.of()
@@ -44,8 +54,7 @@ public class OrderController {
             throw new org.springframework.web.server.ResponseStatusException(
                     org.springframework.http.HttpStatus.BAD_REQUEST, "Mã sản phẩm không hợp lệ");
         }
-        CheckoutResponse checkout = payOSCheckoutService.createCheckout(authentication, productIds, request.getCouponCode());
-        return ResponseEntity.ok(checkout);
+        return productIds;
     }
 
     @GetMapping
