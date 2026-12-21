@@ -1,3 +1,4 @@
+import { lessonTime } from './calendar';
 import { API_BASE } from './api';
 
 export type Course = {id:string; title:string; description:string; accepting:boolean};
@@ -18,7 +19,6 @@ export async function academy<T = void>(path:string, method = 'GET', body?:objec
   return method === 'GET' ? res.json() : undefined as T;
 }
 
-export const lessonTime = (value:string) => Date.parse(value + '+07:00');
 export const dayLabel = (value:string) => new Date(lessonTime(value)).toLocaleDateString('vi-VN', {
   timeZone:'Asia/Ho_Chi_Minh', weekday:'long', day:'2-digit', month:'2-digit', year:'numeric'
 });

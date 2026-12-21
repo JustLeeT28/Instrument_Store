@@ -27,6 +27,13 @@ public class AcademyController {
         service.enroll(service.student(user.getName()), input);
     }
 
+    public record Availability(String availability, String previous) {}
+
+    @PutMapping("/academy/enrollments/{id}/availability")
+    public void updateAvailability(Principal user, @PathVariable UUID id, @RequestBody Availability input) {
+        service.updateAvailability(service.student(user.getName()), id, input);
+    }
+
     @GetMapping("/admin/academy")
     public AcademyService.Plan overview() { return service.plan(null); }
 

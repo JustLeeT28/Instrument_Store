@@ -95,6 +95,17 @@ public class AcademyService {
     }
 
     @Transactional
+    public void updateAvailability(UUID studentId, UUID enrollmentId, Availability input) {
+        String value = text(input.availability(), 400);
+        if (db.update("""
+                UPDATE music_enrollments SET availability=?
+                WHERE id=? AND student_id=? AND availability=?
+                """, value, enrollmentId, studentId, input.previous()) == 0) {
+            throw new ResponseStatusException(CONFLICT, "Đăng ký không còn khớp. Tải lại lịch trước khi sửa.");
+        }
+    }
+
+    @Transactional
     public void schedule(UUID id, Slot slot) {
         String teacher = text(slot.teacher(), 100);
         String room = text(slot.room(), 100);

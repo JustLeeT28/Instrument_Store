@@ -57,6 +57,36 @@ class AcademyTest {
     }
 
     @Test
+    void availabilityIsPrivateAndDoesNotMoveBookedLessons() throws Exception {
+        var admin = token(UserRole.ADMIN);
+        var student = token(UserRole.CUSTOMER);
+        var other = token(UserRole.STUDENT);
+        var id = enroll(student, "70000000-0000-4000-8000-000000000002");
+        var path = "/academy/enrollments/" + id + "/availability";
+        var slot = new AcademyController.Slot(UUID.fromString(id), LocalDate.now().plusDays(6).atTime(10,0),
+                45, "Linh", "Piano 1", 1);
+        mvc.perform(post("/admin/academy/lessons").header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(slot))).andExpect(status().isOk());
+        var body = json.writeValueAsBytes(new AcademyController.Availability("  Tối   thứ tư ", "Tối thứ ba"));
+        mvc.perform(put(path).contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(put(path).header("Authorization",other).contentType("application/json").content(body))
+                .andExpect(status().isConflict());
+        for (String invalid : List.of("  ", "a".repeat(401))) {
+            mvc.perform(put(path).header("Authorization",student).contentType("application/json")
+                    .content(json.writeValueAsBytes(new AcademyController.Availability(invalid, "Tối thứ ba"))))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(put(path).header("Authorization",student).contentType("application/json").content(body))
+                .andExpect(status().isOk());
+        mvc.perform(put(path).header("Authorization",student).contentType("application/json").content(body))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/academy/me").header("Authorization",student))
+                .andExpect(jsonPath("$.enrollments[0].availability").value("Tối thứ tư"))
+                .andExpect(jsonPath("$.lessons.length()").value(1))
+                .andExpect(jsonPath("$.lessons[0].start").value(slot.start().toString()+":00"));
+    }
+
+    @Test
     void calendar() throws Exception {
         var admin = token(UserRole.ADMIN);
         var student = token(UserRole.CUSTOMER);

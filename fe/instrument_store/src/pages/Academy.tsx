@@ -1,21 +1,23 @@
+import { downloadCalendar, inVietnam, lessonTime, weekDays } from '../services/calendar';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { academy, dayLabel, lessonTime, type Course, type Enrollment, type Lesson, type Plan } from '../services/academy';
+import { academy, dayLabel, type Course, type Enrollment, type Lesson, type Plan } from '../services/academy';
 import { isAuthenticated } from '../services/auth';
 import { StoreIcon } from '../components/StoreIcon';
 import './Academy.css';
 
-function useData<T>(path:string) {
+function useData<T>(path:string, enabled=true) {
   const [data,setData] = useState<T>();
   const [error,setError] = useState('');
   const [version,reload] = useState(0);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     academy<T>(path).then(value => {
       if (live) { setData(value); setError(''); }
     }).catch(() => { if (live) setError('Chưa tải được dữ liệu. Vui lòng thử lại.'); });
     return () => { live = false; };
-  }, [path,version]);
+  }, [path,version,enabled]);
   const refresh = () => reload(v => v + 1);
   const status = error ? <p role="alert">{error} <button onClick={refresh}>Tải lại</button></p>
     : !data ? <p role="status">Đang tải…</p> : null;
@@ -38,6 +40,8 @@ function useAction() {
 
 export function Courses() {
   const {data,status} = useData<Course[]>('/courses');
+  const signedIn = isAuthenticated();
+  const {data:plan} = useData<Plan>('/academy/me',signedIn);
   const [params,setParams] = useSearchParams();
   const selected = params.get('course');
   const {busy,run,warning} = useAction();
@@ -62,7 +66,9 @@ export function Courses() {
         </div>
         <div className="ac-content">
           <h2>{course.title}</h2><p>{course.description}</p>
-          {selected === course.id && isAuthenticated() ?
+          {signedIn && plan?.enrollments.some(e=>e.courseId===course.id) ?
+            <Link className="ac-registered" to="/schedule">Đã đăng ký · Xem lịch <StoreIcon name="arrow" size={17}/></Link>
+            : selected === course.id && signedIn ?
             <form onSubmit={event => {
               event.preventDefault();
               const availability = new FormData(event.currentTarget).get('availability');
@@ -103,28 +109,106 @@ function useClock() {
   return now;
 }
 
+function Availability({entry,course,refresh}:{entry:Enrollment;course?:string;refresh:()=>void}) {
+  const [editing,setEditing] = useState(false);
+  const [saved,setSaved] = useState(false);
+  const {busy,run,warning} = useAction();
+  if (!editing) return <div>
+    <button onClick={()=>{setEditing(true);setSaved(false);}}>Sửa giờ rảnh</button>
+    {saved && <p role="status">Đã cập nhật giờ rảnh.</p>}
+  </div>;
+  return <form className="ac-availability" onSubmit={event=>{
+    event.preventDefault();
+    const availability = new FormData(event.currentTarget).get('availability');
+    run(async ()=>{
+      await academy('/academy/enrollments/'+entry.id+'/availability','PUT',{
+        availability, previous:entry.availability
+      });
+      setEditing(false);
+      setSaved(true);
+      refresh();
+    });
+  }}>
+    <label>Giờ rảnh học {course}
+      <textarea autoFocus name="availability" required maxLength={400} defaultValue={entry.availability}/>
+    </label>
+    <p>Các buổi đã xếp vẫn giữ nguyên. Giờ rảnh mới áp dụng khi admin xếp thêm buổi.</p>
+    {warning}
+    <button disabled={busy} className="ac-primary">Lưu giờ rảnh</button>
+    <button type="button" disabled={busy} onClick={()=>setEditing(false)}>Đóng</button>
+  </form>;
+}
+
+const shortDate = (day:string) => day.slice(8,10)+'/'+day.slice(5,7);
+function WeekPicker({today,anchor,choose,date,select,lessons}:{
+  today:string; anchor:string; choose:(value:string)=>void; date:string; select:(value:string)=>void; lessons:Lesson[];
+}) {
+  const days = weekDays(anchor);
+  const counts = new Map<string,number>();
+  for (const lesson of lessons) {
+    const day = lesson.start.slice(0,10);
+    counts.set(day,(counts.get(day) ?? 0)+1);
+  }
+  return <div className="ac-week">
+    <div className="ac-week-nav">
+      <button aria-label="Tuần trước" onClick={()=>choose(weekDays(anchor,-1)[0])}>‹</button>
+      <b aria-live="polite">{shortDate(days[0])} – {shortDate(days[6])}/{days[6].slice(0,4)}</b>
+      <button aria-label="Tuần sau" onClick={()=>choose(weekDays(anchor,1)[0])}>›</button>
+      <button onClick={()=>choose(today)}>Tuần này</button>
+    </div>
+    <div className="ac-days">
+      {days.map((day,i)=><button key={day} aria-pressed={date===day} aria-current={today===day?'date':undefined}
+        aria-label={shortDate(day)+', '+(counts.get(day) ?? 0)+' buổi'}
+        onClick={()=>select(date===day?'':day)}>
+        <span>{i===6?'CN':'T'+(i+2)}</span>
+        <b>{day.slice(8,10)}</b>
+        <span>{counts.has(day) ? counts.get(day)+' buổi' : '–'}</span>
+      </button>)}
+    </div>
+    {date && <button onClick={()=>select('')}>Xem cả tuần</button>}
+  </div>;
+}
+
 type Controls = {edit:(lesson:Lesson)=>void; cancel:(lesson:Lesson)=>void};
 function Agenda({plan,controls,filter=''}:{plan:Plan; controls?:Controls; filter?:string}) {
   const [tab,setTab] = useState('Sắp tới');
   const [date,setDate] = useState('');
+  const [anchor,setAnchor] = useState('');
   const now = useClock();
+  const today = inVietnam(now);
   const entries = new Map(plan.enrollments.map(e=>[e.id,e]));
-  const list = plan.lessons.filter(l => {
+  const week = weekDays(anchor || today);
+  const weekly = tab==='Theo tuần';
+  const matching = plan.lessons.filter(l => {
     const e = entries.get(l.enrollmentId);
-    if (!e || (date && !l.start.startsWith(date))) return false;
+    if (!e) return false;
     if (filter && ![student(e),title(plan,e),l.teacher,l.room].join(' ').toLowerCase().includes(filter)) return false;
+    if (weekly) return !l.cancelled && week.includes(l.start.slice(0,10));
     if (tab === 'Đã hủy') return l.cancelled;
     return !l.cancelled && (lessonTime(l.end)>now) === (tab==='Sắp tới');
   });
-  if (tab !== 'Sắp tới') list.reverse();
+  const list = matching.filter(l => !date || l.start.startsWith(date));
+  if (tab==='Đã qua' || tab==='Đã hủy') list.reverse();
+  const downloadable = !controls && list.some(l=>!l.cancelled && lessonTime(l.end)>now);
   return <section>
     <div className="ac-line">
-      <div className="ac-tabs">{['Sắp tới','Đã qua','Đã hủy'].map(t =>
-        <button key={t} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}</div>
-      <div><input aria-label="Lọc theo ngày học" type="date" value={date} onChange={e=>setDate(e.target.value)}/>
-        {date && <button onClick={()=>setDate('')}>Tất cả ngày</button>}</div>
+      <div className="ac-tabs">{['Sắp tới','Theo tuần','Đã qua','Đã hủy'].map(t =>
+        <button key={t} aria-pressed={t===tab} onClick={()=>{setTab(t);setDate('');}}>{t}</button>)}</div>
+      <div><input aria-label="Lọc theo ngày học" type="date" value={date} onChange={e=>{
+        setDate(e.target.value);
+        if (weekly && e.target.value) setAnchor(e.target.value);
+      }}/>
+        {date && !weekly && <button onClick={()=>setDate('')}>Tất cả ngày</button>}</div>
     </div>
-    <p>Giờ Việt Nam (GMT+7)</p>
+    {weekly && <WeekPicker today={today} anchor={anchor || today} choose={value=>{setAnchor(value);setDate('');}}
+      date={date} select={setDate} lessons={matching}/>}
+    <div className="ac-export">
+      <p>Giờ Việt Nam (GMT+7) · {list.length} buổi</p>
+      {downloadable && <button onClick={()=>downloadCalendar(plan,list)}>
+        <StoreIcon name="calendar" size={18}/> Tải lịch (.ics)
+      </button>}
+    </div>
+    {downloadable && <p className="ac-hint">Tệp chỉ gồm các buổi đang học và sắp tới trong danh sách này. Khi lịch thay đổi, bạn cần tải lại.</p>}
     {list.length===0 && <p className="ac-empty">Không có buổi học trong mục này.</p>}
     {list.map((lesson,i)=>{
       const entry = entries.get(lesson.enrollmentId)!;
@@ -162,7 +246,8 @@ export function MySchedule() {
       {data.enrollments.map(e=>{
         const count = data.lessons.filter(l=>l.enrollmentId===e.id && !l.cancelled && lessonTime(l.end)>now).length;
         return <div key={e.id} className="ac-row"><div className="ac-grow"><b>{title(data,e)}</b>
-          <p>Giờ rảnh · {e.availability}</p></div><strong>{count ? count+' buổi sắp tới' : 'Chờ xếp lịch'}</strong></div>;
+          <p>Giờ rảnh · {e.availability}</p></div><strong>{count ? count+' buổi sắp tới' : 'Chờ xếp lịch'}</strong>
+          <Availability entry={e} course={title(data,e)} refresh={refresh}/></div>;
       })}
       <Agenda plan={data}/>
     </>}
