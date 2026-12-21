@@ -155,7 +155,12 @@ class ReservationTest {
         verifyNoInteractions(gateway);
         var change = new AdminUpdateOrderStatusRequest();
         change.setStatus(OrderStatus.SHIPPING);
+        change.setShippingCarrier("Giao nhanh");
+        change.setTrackingNumber("GH-123");
         assertThat(orderService.updateAdminOrderStatus(buyer, id, change).getPaymentStatus()).isEqualTo(PaymentStatus.PENDING);
+        assertThat(orderService.getOrderById(buyer, id).getTrackingNumber()).isEqualTo("GH-123");
+        change.setShippingCarrier(null);
+        change.setTrackingNumber(null);
         change.setStatus(OrderStatus.DELIVERED);
         assertThatThrownBy(() -> orderService.updateAdminOrderStatus(buyer, id, change))
                 .isInstanceOf(ResponseStatusException.class);

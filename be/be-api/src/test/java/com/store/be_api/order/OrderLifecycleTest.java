@@ -60,6 +60,7 @@ class OrderLifecycleTest {
     private void change(OrderStatus next) {
         var request = new AdminUpdateOrderStatusRequest();
         request.setStatus(next);
+        request.setSelfDelivery(next == OrderStatus.SHIPPING);
         var token = new UsernamePasswordAuthenticationToken(admin.getEmail(), null);
         service.updateAdminOrderStatus(token, order.getId(), request);
     }
@@ -74,6 +75,61 @@ class OrderLifecycleTest {
                 .extracting(OrderStatusHistory::getNewStatus)
                 .containsExactly(OrderStatus.SHIPPING, OrderStatus.DELIVERED);
         assertThatThrownBy(() -> change(OrderStatus.PREPARING)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void trackingIsSearchableAndOnlyOwnerSeesHistory() {
+        var token = new UsernamePasswordAuthenticationToken(admin.getEmail(), null);
+        var request = new AdminUpdateOrderStatusRequest();
+        request.setStatus(OrderStatus.SHIPPING);
+        request.setShippingCarrier("  Giao nhanh ");
+        request.setTrackingNumber(" VN-1024 ");
+        var result = service.updateAdminOrderStatus(token, order.getId(), request);
+        assertThat(result.getTrackingNumber()).isEqualTo("VN-1024");
+        service.updateAdminOrderStatus(token, order.getId(), request);
+        var detail = service.getOrderById(token, order.getId());
+        assertThat(detail.getShippingCarrier()).isEqualTo("Giao nhanh");
+        assertThat(detail.getHistory()).hasSize(1);
+        assertThat(detail.getHistory().getFirst().status()).isEqualTo(OrderStatus.SHIPPING);
+        assertThat(detail.getHistory().getFirst().changedAt()).isNotNull();
+        var found = service.getAdminOrders(1, 10, OrderStatus.SHIPPING, " vn-1024 ");
+        assertThat(found.getTotal()).isEqualTo(1);
+        assertThat(found.getCounts().get(OrderStatus.SHIPPING)).isPositive();
+        assertThat(service.getAdminOrders(1, 10, null, order.getDisplayOrderCode()).getTotal()).isEqualTo(1);
+        assertThat(service.getAdminOrders(1, 10, OrderStatus.DELIVERED, "VN-1024").getTotal()).isZero();
+        var other = users.save(User.builder().email(UUID.randomUUID() + "@test.local").passwordHash("test").build());
+        var stranger = new UsernamePasswordAuthenticationToken(other.getEmail(), null);
+        assertThatThrownBy(() -> service.getOrderById(stranger, order.getId()))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void invalidShipmentDoesNotAdvanceOrder() {
+        var token = new UsernamePasswordAuthenticationToken(admin.getEmail(), null);
+        var request = new AdminUpdateOrderStatusRequest();
+        request.setStatus(OrderStatus.SHIPPING);
+        request.setShippingCarrier("Vận chuyển");
+        for (var invalid : java.util.List.of("", "   ", "XX 01", "x".repeat(101))) {
+            request.setTrackingNumber(invalid);
+            assertThatThrownBy(() -> service.updateAdminOrderStatus(token, order.getId(), request))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        }
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PREPARING);
+        assertThat(history.findByOrderIdOrderByChangedAtAsc(order.getId())).isEmpty();
+    }
+
+    @Test
+    void conflictingDispatchCannotReplaceSelfDelivery() {
+        change(OrderStatus.SHIPPING);
+        var request = new AdminUpdateOrderStatusRequest();
+        request.setStatus(OrderStatus.SHIPPING);
+        request.setShippingCarrier("Giao nhanh");
+        request.setTrackingNumber("VN-2");
+        var token = new UsernamePasswordAuthenticationToken(admin.getEmail(), null);
+        assertThatThrownBy(() -> service.updateAdminOrderStatus(token, order.getId(), request))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+        assertThat(order.getShippingCarrier()).isEqualTo("Cửa hàng tự giao");
+        assertThat(order.getTrackingNumber()).isNull();
     }
 
     @Test

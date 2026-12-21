@@ -47,6 +47,59 @@ const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: s
   },
 };
 
+const eventNames = {
+  MIGRATION: 'Ghi nhận trạng thái từ hệ thống cũ',
+  CANCEL_APPROVED: 'Đã duyệt hủy đơn',
+  CANCEL_REJECTED: 'Yêu cầu hủy bị từ chối',
+  MANUAL_REFUND: 'Đã xác nhận hoàn tiền',
+};
+
+function ShipmentHistory({ order }: { order: Order }) {
+  const [message, setMessage] = useState('');
+  const tracking = order.trackingNumber;
+  const history = order.history ?? [];
+  if (!order.shippingCarrier && !tracking && !history.length) return null;
+
+  async function copyNumber() {
+    if (!tracking) return;
+    try {
+      await navigator.clipboard.writeText(tracking);
+      setMessage('Đã sao chép');
+    } catch {
+      setMessage('Vui lòng chọn mã để sao chép thủ công.');
+    }
+  }
+
+  return (
+    <section className="mt-6 rounded-2xl border border-slate-200 p-5">
+      <h2 className="font-semibold text-slate-950">Hành trình đơn hàng</h2>
+      {(order.shippingCarrier || tracking) && (
+        <div className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
+          <p className="break-words font-semibold">{order.shippingCarrier || 'Vận đơn'}</p>
+          {tracking && <div className="mt-1 flex flex-wrap items-center gap-2">
+            <span>Mã vận đơn</span>
+            <code className="select-all break-all">{tracking}</code>
+            <button type="button" onClick={copyNumber} className="font-semibold underline">Sao chép</button>
+            <span role="status">{message}</span>
+          </div>}
+        </div>
+      )}
+      <ol className="ml-2 mt-4 border-l border-slate-200">
+        {history.map((entry, index) => (
+          <li key={entry.changedAt + index} className="relative pb-4 pl-5 text-sm last:pb-0">
+            <span className={'absolute -left-1.5 top-1 h-3 w-3 rounded-full ring-4 ring-white ' +
+              (index === history.length - 1 ? 'bg-amber-700' : 'bg-slate-300')} />
+            <p className="font-semibold text-slate-900">
+              {entry.event === 'STATUS' ? STATUS_CONFIG[entry.status].label : eventNames[entry.event]}
+            </p>
+            <p className="text-slate-600"><time dateTime={entry.changedAt}>{formatDate(entry.changedAt)}</time> · {PAYMENT_LABELS[entry.paymentStatus]}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 const fallbackImage =
   'data:image/svg+xml,' +
   encodeURIComponent(
@@ -237,6 +290,8 @@ export const OrderDetailPage = () => {
             </div>
 
             {order.delivery && <DeliverySummary delivery={order.delivery} />}
+
+            <ShipmentHistory order={order} />
 
             {/* Voucher */}
             {(order.couponCode || order.discountAmount > 0) && (

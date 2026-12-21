@@ -31,7 +31,17 @@ export type Delivery = {
   note?: string | null;
 };
 
+export type OrderEvent = {
+  status: OrderStatus;
+  paymentStatus: PaymentStatus;
+  event: 'STATUS' | 'MIGRATION' | 'CANCEL_APPROVED' | 'CANCEL_REJECTED' | 'MANUAL_REFUND';
+  changedAt: string;
+};
+
 export type Order = {
+  shippingCarrier?: string | null;
+  trackingNumber?: string | null;
+  history?: OrderEvent[] | null;
   delivery?: Delivery | null;
   id: string;
   orderCode: string;

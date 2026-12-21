@@ -3,18 +3,14 @@ package com.store.be_api.order.dto;
 import com.store.be_api.order.OrderStatus;
 
 import jakarta.validation.constraints.NotNull;
+@lombok.Getter
+@lombok.Setter
 public class AdminUpdateOrderStatusRequest {
-    @lombok.Getter @lombok.Setter
+    private String shippingCarrier;
+    private String trackingNumber;
+    private boolean selfDelivery;
     private boolean codCollected;
 
     @NotNull
     private OrderStatus status;
-
-    public OrderStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(OrderStatus status) {
-        this.status = status;
-    }
 }

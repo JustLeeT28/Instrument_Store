@@ -78,8 +78,9 @@ public class OrderController {
     public AdminOrderListResponse getAdminOrders(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) String status) {
-        return orderService.getAdminOrders(page, size, status == null ? null : OrderStatus.fromValue(status));
+        return orderService.getAdminOrders(page, size, status == null ? null : OrderStatus.fromValue(status), q);
     }
 
     @PatchMapping("/admin/{orderId}/status")

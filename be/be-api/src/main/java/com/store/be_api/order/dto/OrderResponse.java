@@ -15,6 +15,13 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class OrderResponse {
     private com.store.be_api.order.ShippingDetails delivery;
+    private String shippingCarrier;
+    private String trackingNumber;
+    private List<Event> history;
+
+    public record Event(OrderStatus status, com.store.be_api.order.PaymentStatus paymentStatus,
+                        String event, java.time.OffsetDateTime changedAt) {}
+
     private String id;
     private String orderCode;
     private String couponCode;

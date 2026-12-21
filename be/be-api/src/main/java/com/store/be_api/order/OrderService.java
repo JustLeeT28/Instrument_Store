@@ -74,26 +74,30 @@ public class OrderService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Access denied");
         }
 
-        return toResponse(order);
+        var response = toResponse(order);
+        response.setHistory(history.findByOrderIdOrderByChangedAtAsc(orderId).stream()
+                .map(entry -> new OrderResponse.Event(entry.getNewStatus(), entry.getPaymentStatus(),
+                        switch (entry.getSource()) {
+                            case "CANCEL_REJECTED", "CANCEL_APPROVED", "MANUAL_REFUND", "MIGRATION" -> entry.getSource();
+                            default -> "STATUS";
+                        }, entry.getChangedAt()))
+                .toList());
+        return response;
     }
 
-    public AdminOrderListResponse getAdminOrders(int page, int size, OrderStatus status) {
-        PageRequest pageRequest = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-    Page<Order> orderPage = status == null
-        ? orderRepository.findAll(pageRequest)
-            : orderRepository.findByStatus(status, pageRequest);
-
-    long total = status == null
-        ? orderRepository.count()
-        : orderRepository.countByStatus(status);
-
-    List<AdminOrderResponse> orders = orderPage.getContent().stream()
-        .map(this::toAdminResponse)
-        .toList();
-
+    public AdminOrderListResponse getAdminOrders(int page, int size, OrderStatus status, String q) {
+        if (page < 1 || size < 1 || size > 100 || (q != null && q.length() > 150)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bộ lọc đơn hàng không hợp lệ");
+        }
+        PageRequest pageRequest = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        String keyword = q == null ? "" : q.strip().toLowerCase(java.util.Locale.ROOT);
+        Page<Order> orderPage = orderRepository.searchAdmin(status, keyword, pageRequest);
+        var counts = new java.util.EnumMap<OrderStatus, Long>(OrderStatus.class);
+        orderRepository.statusCounts().forEach(row -> counts.put(row.getStatus(), row.getAmount()));
         AdminOrderListResponse response = new AdminOrderListResponse();
-        response.setOrders(orders);
-        response.setTotal(total);
+        response.setCounts(counts);
+        response.setOrders(orderPage.stream().map(this::toAdminResponse).toList());
+        response.setTotal(orderPage.getTotalElements());
         response.setPage(page);
         response.setSize(size);
         return response;
@@ -110,7 +114,10 @@ public class OrderService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đơn hàng"));
         OrderStatus previous = order.getStatus();
         OrderStatus next = request.getStatus();
-        if (previous == next) return toAdminResponse(order);
+        if (previous == next) {
+            if (next == OrderStatus.SHIPPING) applyShipment(order, request, true);
+            return toAdminResponse(order);
+        }
         if (cancellations.existsByActiveOrderId(orderId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Đơn đang chờ duyệt hủy. Vui lòng xử lý yêu cầu trước.");
         }
@@ -119,6 +126,7 @@ public class OrderService {
                     "Không thể chuyển từ " + previous.getLabel() + " sang " + next.getLabel()
                     + ". Vui lòng kiểm tra thanh toán và tải lại đơn hàng.");
         }
+        if (next == OrderStatus.SHIPPING) applyShipment(order, request, false);
         if (order.awaitingCod() && next == OrderStatus.DELIVERED) {
             if (!request.isCodCollected()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Cần xác nhận đã thu đủ tiền COD");
@@ -128,6 +136,29 @@ public class OrderService {
         order.setStatus(next);
         history.save(new OrderStatusHistory(order, previous, actor.getId(), "ADMIN"));
         return toAdminResponse(order);
+    }
+
+    private void applyShipment(Order order, AdminUpdateOrderStatusRequest request, boolean retry) {
+        String carrier = request.getShippingCarrier() == null ? "" : request.getShippingCarrier().strip();
+        String number = request.getTrackingNumber() == null ? "" : request.getTrackingNumber().strip();
+        if (request.isSelfDelivery()) {
+            if (!carrier.isEmpty() || !number.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Đơn tự giao không cần vận đơn");
+            }
+            carrier = "Cửa hàng tự giao";
+            number = null;
+        } else if (carrier.isBlank() || carrier.length() > 100 || carrier.chars().anyMatch(Character::isISOControl)
+                || !number.matches("[A-Za-z0-9][A-Za-z0-9._/-]{0,99}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Kiểm tra đơn vị vận chuyển và mã vận đơn");
+        }
+        if (retry) {
+            if (!carrier.equals(order.getShippingCarrier()) || !Objects.equals(number, order.getTrackingNumber())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Đơn đã được bàn giao. Vui lòng tải lại.");
+            }
+            return;
+        }
+        order.setShippingCarrier(carrier);
+        order.setTrackingNumber(number);
     }
 
     private OrderResponse toResponse(Order order) {
@@ -169,6 +200,8 @@ public class OrderService {
                 .orderCode(order.getDisplayOrderCode())
                 .couponCode(resolveCouponCode(order.getCouponId()))
                 .status(order.getStatus())
+                .shippingCarrier(order.getShippingCarrier())
+                .trackingNumber(order.getTrackingNumber())
                 .delivery(order.getDelivery())
                 .paymentStatus(order.getPaymentStatus())
                 .subtotal(order.getSubtotal().doubleValue())
@@ -192,6 +225,8 @@ public class OrderService {
         response.setCustomerName(order.getUser() != null ? order.getUser().getFullName() : null);
         response.setCustomerEmail(order.getUser() != null ? order.getUser().getEmail() : null);
         response.setStatus(order.getStatus());
+        response.setShippingCarrier(order.getShippingCarrier());
+        response.setTrackingNumber(order.getTrackingNumber());
         response.setDelivery(order.getDelivery());
         response.setPaymentStatus(order.getPaymentStatus());
         boolean pending = order.getStatus() == OrderStatus.PREPARING && cancellations.existsByActiveOrderId(order.getId());

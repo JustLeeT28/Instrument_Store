@@ -90,6 +90,7 @@ class CancellationTest {
     private void ship() {
         var req = new AdminUpdateOrderStatusRequest();
         req.setStatus(OrderStatus.SHIPPING);
+        req.setSelfDelivery(true);
         orderService.updateAdminOrderStatus(admin, order.getId(), req);
     }
 

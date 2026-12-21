@@ -3,6 +3,8 @@ package com.store.be_api.order.dto;
 import java.util.List;
 public class AdminOrderListResponse {
     private List<AdminOrderResponse> orders;
+    @lombok.Getter @lombok.Setter
+    private java.util.Map<com.store.be_api.order.OrderStatus, Long> counts;
     private long total;
     private int page;
     private int size;

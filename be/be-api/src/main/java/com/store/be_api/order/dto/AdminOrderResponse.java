@@ -10,6 +10,10 @@ public class AdminOrderResponse {
     private com.store.be_api.order.PaymentStatus paymentStatus;
     @lombok.Getter @lombok.Setter
     private java.util.List<OrderStatus> allowedStatuses;
+    @lombok.Getter @lombok.Setter
+    private String shippingCarrier;
+    @lombok.Getter @lombok.Setter
+    private String trackingNumber;
     private String id;
     private String orderCode;
     private String customerName;

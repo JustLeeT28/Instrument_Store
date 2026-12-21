@@ -2,6 +2,16 @@
 
 Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V6.
 
+## Bàn giao và tra cứu vận đơn
+
+Đợt 6 sử dụng shipping_carrier, tracking_number và order_status_history đã có từ V1 và V2. Không cần migration mới sau V5.1. Cập nhật cả trang admin và backend vì thao tác bàn giao cần thêm thông tin.
+
+- Trong Quản lý đơn hàng, tìm theo mã đơn, vận đơn, đơn vị giao, người nhận, điện thoại, tên khách hoặc email. Bộ lọc áp dụng trước khi phân trang. Các ô thống kê đếm toàn bộ đơn theo trạng thái.
+- Chọn Bàn giao cho đơn đang chuẩn bị. Kiểm tra địa chỉ và số tiền cần thu, nhập đơn vị vận chuyển và mã vận đơn hoặc chọn cửa hàng tự giao. Khi đang chờ duyệt hủy, cần xử lý yêu cầu trước.
+- PATCH /orders/admin/{orderId}/status với status bằng shipping nhận shippingCarrier và trackingNumber hoặc selfDelivery bằng true. Gửi lại cùng thông tin không tạo thêm lịch sử. Yêu cầu khác thông tin khi đã bàn giao trả về HTTP 409. Hiện chưa hỗ trợ sửa vận đơn sau bàn giao.
+- Chi tiết đơn của khách hiển thị thông tin giao hàng và các mốc đã ghi nhận. Trạng thái do cửa hàng cập nhật thủ công. Mốc nhập dữ liệu cũ là thời điểm nâng cấp hệ thống, có thể khác thời điểm giao thực tế.
+- Khi nhận xác nhận giao thành công, chọn Xác nhận đã giao. Với COD chỉ xác nhận sau khi thu đủ tiền.
+
 ## Địa chỉ nhận hàng và COD (V5 và V5.1)
 
 Sao lưu trước khi nâng cấp. Nếu đang ở V2, áp dụng các bước V3 và V4 bên dưới. Triển khai frontend và backend cùng đợt vì checkout yêu cầu thông tin người nhận và tổng tiền đã xem. Kiểm tra các phiên PayOS còn mở. Đơn và phiên cũ giữ nguyên, không tự lấy địa chỉ hiện tại của khách để điền vào đơn cũ.
