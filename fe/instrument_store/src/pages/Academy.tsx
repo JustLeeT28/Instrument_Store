@@ -170,7 +170,121 @@ function WeekPicker({today,anchor,choose,date,select,lessons}:{
 }
 
 type Controls = {edit:(lesson:Lesson)=>void; cancel:(lesson:Lesson)=>void};
-function Agenda({plan,controls,filter=''}:{plan:Plan; controls?:Controls; filter?:string}) {
+type Change = Plan['changes'][number];
+const changeLabels = {
+  PENDING:'Chờ duyệt', APPROVED:'Đã duyệt', REJECTED:'Đã từ chối',
+  WITHDRAWN:'Đã rút', SUPERSEDED:'Lịch gốc đã thay đổi', EXPIRED:'Đã hết hạn'
+};
+
+function changeStatus(item:Change, now:number) {
+  if (item.status==='PENDING' && Math.min(lessonTime(item.original),lessonTime(item.proposed))<=now) return 'EXPIRED';
+  return item.status;
+}
+
+function changeTime(value:string) {
+  return value.slice(11,16)+' · '+dayLabel(value);
+}
+
+function ProposalForm({lesson,refresh}:{lesson:Lesson;refresh:()=>void}) {
+  const [open,setOpen] = useState(false);
+  const {busy,run,warning} = useAction();
+  if (!open) return <button onClick={()=>setOpen(true)}>Xin đổi lịch</button>;
+  return <form className="ac-change-form" onSubmit={event=>{
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    run(async ()=>{
+      await academy('/academy/lessons/'+lesson.id+'/changes','POST',{
+        original:lesson.start, proposed:fields.get('proposed'), reason:fields.get('reason')
+      });
+      setOpen(false);
+      refresh();
+    });
+  }}>
+    <p>Lịch cũ vẫn có hiệu lực đến khi được duyệt. Giáo viên, phòng và thời lượng giữ nguyên.</p>
+    <label>Giờ bắt đầu mới (giờ Việt Nam)
+      <input type="datetime-local" name="proposed" required autoFocus/>
+    </label>
+    <label>Lý do xin đổi
+      <textarea name="reason" maxLength={400} required placeholder="Ví dụ, trùng giờ thi ở trường"/>
+    </label>
+    {warning}
+    <button className="ac-primary" disabled={busy}>Gửi yêu cầu</button>
+    <button type="button" disabled={busy} onClick={()=>setOpen(false)}>Đóng</button>
+  </form>;
+}
+
+type ChangeProps = {plan:Plan;refresh:()=>void;admin?:boolean;filter?:string};
+function ChangeRow({item,lesson,entry,course,admin,refresh,now}:{
+  item:Change;lesson:Lesson;entry:Enrollment;course?:string;admin:boolean;refresh:()=>void;now:number;
+}) {
+  const [reject,setReject] = useState(false);
+  const {busy,run,warning} = useAction();
+  const status = changeStatus(item,now);
+  function decide(approve:boolean,response?:string) {
+    run(async ()=>{
+      if (admin) await academy('/admin/academy/changes/'+item.id+'/review','POST',{approve,response});
+      else await academy('/academy/changes/'+item.id+'/withdraw','POST');
+      refresh();
+    });
+  }
+  return <article className="ac-row ac-change">
+    <div className="ac-grow">
+      <div className="ac-change-head"><b>{course}</b><strong>{changeLabels[status]}</strong></div>
+      {admin && <p>{student(entry)}</p>}
+      <p>Giáo viên {lesson.teacher} · {lesson.room}</p>
+      <div className="ac-times"><span>{changeTime(item.original)}</span><StoreIcon name="arrow" size={16}/>
+        <b>{changeTime(item.proposed)}</b></div>
+      <p>Lý do · {item.reason}</p>
+      {item.response && <p>Phản hồi · {item.response}</p>}
+    </div>
+    {status==='PENDING' && <div className="ac-decide">
+      {admin ? reject ? <form onSubmit={event=>{
+        event.preventDefault();
+        decide(false,String(new FormData(event.currentTarget).get('response')));
+      }}>
+        <label>Lý do từ chối<textarea name="response" autoFocus required maxLength={400}/></label>
+        <button disabled={busy} className="ac-primary">Xác nhận từ chối</button>
+        <button type="button" disabled={busy} onClick={()=>setReject(false)}>Quay lại</button>
+      </form> : <>
+        <button className="ac-primary" disabled={busy} onClick={()=>{
+          if (window.confirm('Đổi buổi '+course+' sang '+changeTime(item.proposed)+'?')) decide(true);
+        }}>Duyệt đổi lịch</button>
+        <button disabled={busy} onClick={()=>setReject(true)}>Từ chối</button>
+      </> : <button disabled={busy} onClick={()=>{
+        if (window.confirm('Rút yêu cầu đổi lịch này?')) decide(false);
+      }}>Rút yêu cầu</button>}
+      {warning}
+    </div>}
+  </article>;
+}
+
+function Changes({plan,refresh,admin=false,filter=''}:ChangeProps) {
+  const now = useClock();
+  const lessons = new Map(plan.lessons.map(l=>[l.id,l]));
+  const entries = new Map(plan.enrollments.map(e=>[e.id,e]));
+  const pending: React.ReactElement[] = [];
+  const history: React.ReactElement[] = [];
+  for (const item of plan.changes ?? []) {
+    const lesson = lessons.get(item.lessonId);
+    if (!lesson) continue;
+    const entry = entries.get(lesson.enrollmentId);
+    if (!entry) continue;
+    const course = title(plan,entry);
+    if (filter && ![student(entry),course,lesson.teacher,lesson.room].join(' ').toLowerCase().includes(filter)) continue;
+    const target = changeStatus(item,now)==='PENDING' ? pending : history;
+    target.push(<ChangeRow key={item.id} {...{item,lesson,entry,course,admin,refresh,now}}/>);
+  }
+  if (!admin && !pending.length && !history.length) return null;
+  return <section className="ac-changes">
+    <h2>Yêu cầu đổi lịch</h2>
+    {pending.length ? pending : <p>Không có yêu cầu đang chờ.</p>}
+    {history.length>0 && <details open={admin || history.length<=3}>
+      <summary>Lịch sử xử lý ({history.length})</summary>{history}
+    </details>}
+  </section>;
+}
+
+function Agenda({plan,controls,filter='',refresh}:{plan:Plan; controls?:Controls; filter?:string; refresh:()=>void}) {
   const [tab,setTab] = useState('Sắp tới');
   const [date,setDate] = useState('');
   const [anchor,setAnchor] = useState('');
@@ -179,6 +293,7 @@ function Agenda({plan,controls,filter=''}:{plan:Plan; controls?:Controls; filter
   const entries = new Map(plan.enrollments.map(e=>[e.id,e]));
   const week = weekDays(anchor || today);
   const weekly = tab==='Theo tuần';
+  const pendingIds = new Set((plan.changes ?? []).filter(c=>changeStatus(c,now)==='PENDING').map(c=>c.lessonId));
   const matching = plan.lessons.filter(l => {
     const e = entries.get(l.enrollmentId);
     if (!e) return false;
@@ -223,10 +338,12 @@ function Agenda({plan,controls,filter=''}:{plan:Plan; controls?:Controls; filter
             <p>Giáo viên {lesson.teacher} · {lesson.room}</p>
           </div>
           {lesson.cancelled ? <span>Đã hủy</span> : lessonTime(lesson.start)<=now ?
-            lessonTime(lesson.end)>now && <span>Đang học</span> : controls && <div>
+            lessonTime(lesson.end)>now && <span>Đang học</span> : controls ? <div>
+              {pendingIds.has(lesson.id) && <strong>Đang xin đổi lịch</strong>}
               <button onClick={()=>controls.edit(lesson)}>Đổi lịch</button>
               <button onClick={()=>controls.cancel(lesson)}>Hủy buổi</button>
-            </div>}
+            </div> : pendingIds.has(lesson.id) ? <strong>Đang chờ duyệt đổi lịch</strong>
+              : <ProposalForm lesson={lesson} refresh={refresh}/>}
         </article>
       </div>;
     })}
@@ -249,7 +366,8 @@ export function MySchedule() {
           <p>Giờ rảnh · {e.availability}</p></div><strong>{count ? count+' buổi sắp tới' : 'Chờ xếp lịch'}</strong>
           <Availability entry={e} course={title(data,e)} refresh={refresh}/></div>;
       })}
-      <Agenda plan={data}/>
+      <Changes plan={data} refresh={refresh}/>
+      <Agenda plan={data} refresh={refresh}/>
     </>}
   </div>;
 }
@@ -328,8 +446,10 @@ export function AcademyAdmin() {
       <EditorForm editor={editor} close={()=>setEditor(undefined)} saved={saved}/>
     </> : <>
       <div className="ac-line">
-        <div className="ac-tabs">{['Học viên','Lịch học','Khóa học'].map(t=>
-          <button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setSearch('');setNotice('');}}>{t}</button>)}</div>
+        <div className="ac-tabs">{['Học viên','Lịch học','Đổi lịch','Khóa học'].map(t=>
+          <button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setSearch('');setNotice('');}}>{t}
+            {t==='Đổi lịch' && ' ('+(plan.changes ?? []).filter(c=>changeStatus(c,now)==='PENDING').length+')'}
+          </button>)}</div>
         <button onClick={refresh}>Tải lại</button>
       </div>
       {notice && <p role="status">{notice}</p>}{warning}
@@ -351,7 +471,8 @@ export function AcademyAdmin() {
           <button onClick={()=>setEditor({type:'lesson',entry})}>Xếp lịch</button>
         </div>)}
       </>}
-      {tab==='Lịch học' && <Agenda plan={plan} filter={filter} controls={{
+      {tab==='Đổi lịch' && <Changes plan={plan} admin refresh={refresh} filter={filter}/>}
+      {tab==='Lịch học' && <Agenda plan={plan} refresh={refresh} filter={filter} controls={{
         edit:lesson=>setEditor({type:'lesson',entry:plan.enrollments.find(e=>e.id===lesson.enrollmentId)!,lesson}),
         cancel:lesson=>{
           if (!busy && window.confirm('Hủy buổi học lúc '+lesson.start.slice(11,16)+' ngày '+dayLabel(lesson.start)+'?')) {

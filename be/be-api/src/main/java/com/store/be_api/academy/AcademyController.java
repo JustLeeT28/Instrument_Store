@@ -34,6 +34,24 @@ public class AcademyController {
         service.updateAvailability(service.student(user.getName()), id, input);
     }
 
+    public record Proposal(LocalDateTime original, LocalDateTime proposed, String reason) {}
+    public record Decision(Boolean approve, String response) {}
+
+    @PostMapping("/academy/lessons/{id}/changes")
+    public void propose(Principal user, @PathVariable UUID id, @RequestBody Proposal input) {
+        service.propose(service.student(user.getName()), id, input);
+    }
+
+    @PostMapping("/academy/changes/{id}/withdraw")
+    public void withdraw(Principal user, @PathVariable UUID id) {
+        service.withdraw(service.student(user.getName()), id);
+    }
+
+    @PostMapping("/admin/academy/changes/{id}/review")
+    public void review(Principal user, @PathVariable UUID id, @RequestBody Decision input) {
+        service.review(service.student(user.getName()), id, input);
+    }
+
     @GetMapping("/admin/academy")
     public AcademyService.Plan overview() { return service.plan(null); }
 

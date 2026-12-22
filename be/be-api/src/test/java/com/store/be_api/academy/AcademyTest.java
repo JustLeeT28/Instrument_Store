@@ -87,6 +87,65 @@ class AcademyTest {
     }
 
     @Test
+    void changeRequestsRespectOwnershipAndRecheckAvailability() throws Exception {
+        String owner = token(UserRole.STUDENT), other = token(UserRole.CUSTOMER), admin = token(UserRole.ADMIN);
+        var enrollment = UUID.fromString(enroll(owner,"70000000-0000-4000-8000-000000000003"));
+        var start = LocalDate.now().plusDays(14).atTime(11,0);
+        String lessons = "/admin/academy/lessons";
+        var slot = new AcademyController.Slot(enrollment,start,45,"An","Violin 3",2);
+        mvc.perform(post(lessons).header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(slot))).andExpect(status().isOk());
+        var data = planFor(owner);
+        String lesson = data.at("/lessons/0/id").asText();
+        String path = "/academy/lessons/"+lesson+"/changes";
+        var request = new AcademyController.Proposal(start,start.plusWeeks(1),"Thi học kỳ");
+        postAs(other,path,request,409);
+        postAs(owner,path,new AcademyController.Proposal(start,start,"Lỗi"),400);
+        postAs(owner,path,request,200);
+        postAs(owner,path,request,409);
+        var change = planFor(owner).at("/changes/0/id").asText();
+        org.junit.jupiter.api.Assertions.assertEquals(0,planFor(other).get("changes").size());
+        String review = "/admin/academy/changes/"+change+"/review";
+        String withdraw = "/academy/changes/"+change+"/withdraw";
+        var approve = Map.of("approve",true);
+        postAs(owner,review,approve,403);
+        postAs(other,withdraw,Map.of(),409);
+        postAs(admin,review,approve,409);
+        org.junit.jupiter.api.Assertions.assertEquals("PENDING",planFor(owner).at("/changes/0/status").asText());
+        postAs(owner,withdraw,Map.of(),200);
+        postAs(admin,review,approve,409);
+
+        var available = new AcademyController.Proposal(start,start.plusHours(2),"Bận học");
+        postAs(owner,path,available,200);
+        review = "/admin/academy/changes/"+planFor(owner).at("/changes/0/id").asText()+"/review";
+        postAs(admin,review,Map.of("approve",false),400);
+        postAs(admin,review,Map.of("approve",false,"response","Giáo viên bận"),200);
+        org.junit.jupiter.api.Assertions.assertEquals("Giáo viên bận",planFor(owner).at("/changes/0/response").asText());
+        postAs(owner,path,available,200);
+        review = "/admin/academy/changes/"+planFor(owner).at("/changes/0/id").asText()+"/review";
+        postAs(admin,review,approve,200);
+        postAs(admin,review,approve,409);
+        mvc.perform(get("/academy/me").header("Authorization",owner))
+                .andExpect(jsonPath("$.lessons[0].start").value(start.plusHours(2)+":00"))
+                .andExpect(jsonPath("$.lessons[0].end").value(start.plusHours(2).plusMinutes(45)+":00"))
+                .andExpect(jsonPath("$.changes[0].status").value("APPROVED"));
+        postAs(owner,path,request,409);
+        postAs(owner,path,new AcademyController.Proposal(start.plusHours(2),start,"Xin đổi lại"),200);
+        mvc.perform(delete(lessons+"/"+lesson).header("Authorization",admin)).andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals("SUPERSEDED",planFor(owner).at("/changes/0/status").asText());
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode planFor(String token) throws Exception {
+        return json.readTree(mvc.perform(get("/academy/me").header("Authorization",token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
+    }
+
+    private void postAs(String token, String path, Object body, int code) throws Exception {
+        mvc.perform(post(path).header("Authorization",token).contentType("application/json")
+                .content(json.writeValueAsBytes(body))).andExpect(status().is(code));
+    }
+
+    @Test
     void calendar() throws Exception {
         var admin = token(UserRole.ADMIN);
         var student = token(UserRole.CUSTOMER);

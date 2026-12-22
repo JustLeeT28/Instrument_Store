@@ -22,7 +22,9 @@ public class AcademyService {
     public record Enrollment(UUID id, UUID courseId, String availability, String name, String email) {}
     public record Lesson(UUID id, UUID enrollmentId, LocalDateTime start, LocalDateTime end,
                          String teacher, String room, boolean cancelled) {}
-    public record Plan(List<Course> courses, List<Enrollment> enrollments, List<Lesson> lessons) {}
+    public record Change(UUID id, UUID lessonId, LocalDateTime original, LocalDateTime proposed,
+                         String reason, String status, String response) {}
+    public record Plan(List<Course> courses, List<Enrollment> enrollments, List<Lesson> lessons, List<Change> changes) {}
 
     UUID student(String email) {
         return users.findByEmail(email).orElseThrow(() -> new ResponseStatusException(UNAUTHORIZED)).getId();
@@ -51,7 +53,19 @@ public class AcademyService {
                 (r,i) -> new Lesson(r.getObject("id", UUID.class), r.getObject("enrollment_id", UUID.class),
                         r.getObject("starts_at", LocalDateTime.class), r.getObject("ends_at", LocalDateTime.class),
                         r.getString("teacher"), r.getString("room"), r.getBoolean("cancelled")), params);
-        return new Plan(courses(false), enrollments, lessons);
+        var now = LocalDateTime.now(VN);
+        var changes = db.query("""
+                SELECT c.* FROM music_lesson_changes c JOIN music_lessons l ON c.lesson_id=l.id
+                JOIN music_enrollments e ON e.id=l.enrollment_id
+                """ + filter + " ORDER BY c.requested_at DESC, c.id", (r,i) -> {
+            var original = r.getObject("original_start", LocalDateTime.class);
+            var proposed = r.getObject("proposed_start", LocalDateTime.class);
+            String status = r.getString("status");
+            if (status.equals("PENDING") && (!original.isAfter(now) || !proposed.isAfter(now))) status = "EXPIRED";
+            return new Change(r.getObject("id", UUID.class), r.getObject("lesson_id", UUID.class),
+                    original, proposed, r.getString("reason"), status, r.getString("response"));
+        }, params);
+        return new Plan(courses(false), enrollments, lessons, changes);
     }
 
     private String text(String value, int max) {
@@ -106,6 +120,79 @@ public class AcademyService {
     }
 
     @Transactional
+    public void propose(UUID studentId, UUID lessonId, Proposal input) {
+        lock();
+        var now = LocalDateTime.now(VN);
+        var start = input.proposed();
+        if (start == null || !start.isAfter(now) || start.getYear() > 9998 || start.getSecond() != 0
+                || start.getNano() != 0 || start.equals(input.original()))
+            throw new ResponseStatusException(BAD_REQUEST, "Chọn giờ mới trong tương lai và khác giờ hiện tại.");
+        var matches = db.queryForList("""
+                SELECT l.starts_at FROM music_lessons l JOIN music_enrollments e ON e.id=l.enrollment_id
+                WHERE l.id=? AND e.student_id=? AND NOT l.cancelled AND l.starts_at=? AND l.starts_at>?
+                """, LocalDateTime.class, lessonId, studentId, input.original(), now);
+        if (matches.isEmpty()) throw immutable();
+        db.update("""
+                UPDATE music_lesson_changes SET status='EXPIRED', resolved_at=CURRENT_TIMESTAMP
+                WHERE lesson_id=? AND status='PENDING' AND proposed_start<=?
+                """, lessonId, now);
+        if (db.queryForObject("SELECT count(*) FROM music_lesson_changes WHERE lesson_id=? AND status='PENDING'",
+                Integer.class, lessonId) > 0)
+            throw new ResponseStatusException(CONFLICT, "Buổi này đã có yêu cầu chờ duyệt.");
+        db.update("""
+                INSERT INTO music_lesson_changes(id,lesson_id,original_start,proposed_start,reason,status)
+                VALUES(?,?,?,?,?,'PENDING')
+                """, UUID.randomUUID(),lessonId,input.original(),start,text(input.reason(),400));
+    }
+
+    private ResponseStatusException stale() {
+        return new ResponseStatusException(CONFLICT, "Yêu cầu không còn hiệu lực. Vui lòng tải lại lịch.");
+    }
+
+    @Transactional
+    public void withdraw(UUID studentId, UUID id) {
+        lock();
+        var now = LocalDateTime.now(VN);
+        if (db.update("""
+                UPDATE music_lesson_changes SET status='WITHDRAWN',resolved_at=CURRENT_TIMESTAMP
+                WHERE id=? AND status='PENDING' AND original_start>? AND proposed_start>?
+                AND lesson_id IN (SELECT l.id FROM music_lessons l JOIN music_enrollments e
+                ON l.enrollment_id=e.id WHERE e.student_id=?)
+                """,id,now,now,studentId) != 1) throw stale();
+    }
+
+    @Transactional
+    public void review(UUID admin, UUID id, Decision input) {
+        if (input.approve() == null) throw new ResponseStatusException(BAD_REQUEST,"Chọn duyệt hoặc từ chối.");
+        lock();
+        var now = LocalDateTime.now(VN);
+        var slots = db.query("""
+                SELECT l.*, c.proposed_start FROM music_lesson_changes c JOIN music_lessons l ON l.id=c.lesson_id
+                WHERE c.id=? AND c.status='PENDING' AND NOT l.cancelled AND c.original_start=l.starts_at
+                AND l.starts_at>? AND c.proposed_start>?
+                """, (r,i) -> new AbstractMap.SimpleEntry<>(r.getObject("id",UUID.class),
+                    new Slot(r.getObject("enrollment_id",UUID.class),r.getObject("proposed_start",LocalDateTime.class),
+                        (int)Duration.between(r.getObject("starts_at",LocalDateTime.class),
+                                r.getObject("ends_at",LocalDateTime.class)).toMinutes(),
+                        r.getString("teacher"),r.getString("room"),1)), id,now,now);
+        if (slots.isEmpty()) throw stale();
+        db.update("""
+                UPDATE music_lesson_changes SET status=?,response=?,reviewed_by=?,resolved_at=CURRENT_TIMESTAMP
+                WHERE id=?
+                """,input.approve() ? "APPROVED" : "REJECTED",
+                input.approve() ? null : text(input.response(),400),admin,id);
+        // Any scheduling conflict rolls back the decision in this same transaction.
+        if (input.approve()) schedule(slots.get(0).getKey(),slots.get(0).getValue());
+    }
+
+    private void supersede(UUID lesson) {
+        db.update("""
+                UPDATE music_lesson_changes SET status='SUPERSEDED',resolved_at=CURRENT_TIMESTAMP
+                WHERE lesson_id=? AND status='PENDING'
+                """, lesson);
+    }
+
+    @Transactional
     public void schedule(UUID id, Slot slot) {
         String teacher = text(slot.teacher(), 100);
         String room = text(slot.room(), 100);
@@ -140,6 +227,7 @@ public class AcademyService {
                     UPDATE music_lessons SET teacher=?,room=?,starts_at=?,ends_at=?
                     WHERE id=? AND enrollment_id=? AND NOT cancelled AND starts_at>?
                     """, teacher, room, start, end, id, slot.enrollmentId(), now) == 0) throw immutable();
+            if (id != null) supersede(id);
         }
     }
 
@@ -152,5 +240,6 @@ public class AcademyService {
         lock();
         if (db.update("UPDATE music_lessons SET cancelled=true WHERE id=? AND NOT cancelled AND starts_at>?",
                 id, LocalDateTime.now(VN)) == 0) throw immutable();
+        supersede(id);
     }
 }

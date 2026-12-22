@@ -1,6 +1,12 @@
 # Nâng cấp database InstrumentStore
 
-Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V8.
+Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V9.
+
+## Yêu cầu đổi lịch học (V8 và V8.1)
+
+V8 thêm bảng music_lesson_changes. V8.1 bật RLS trên PostgreSQL, thu hồi quyền truy cập trực tiếp của PUBLIC, anon, authenticated và giới hạn mỗi buổi có một yêu cầu đang chờ. Từ V7.1 chạy cả hai vị trí Flyway trong cùng giao dịch (group=true) bằng tài khoản chủ bảng. Sao lưu và thử phục hồi trước khi nâng cấp.
+
+Giờ đề xuất dùng giờ Việt Nam. Duyệt chỉ thay đổi một buổi, giữ nguyên giáo viên, phòng và thời lượng. Buổi gốc vẫn có hiệu lực trong lúc chờ. Nếu một trong hai giờ đã đến, yêu cầu hết hiệu lực. Sửa hoặc hủy buổi trực tiếp sẽ đóng yêu cầu đang chờ.
 
 ## Khóa học và lịch cá nhân (V7 và V7.1)
 

@@ -4,7 +4,11 @@ import { API_BASE } from './api';
 export type Course = {id:string; title:string; description:string; accepting:boolean};
 export type Enrollment = {id:string; courseId:string; availability:string; name?:string; email?:string};
 export type Lesson = {id:string; enrollmentId:string; start:string; end:string; teacher:string; room:string; cancelled:boolean};
-export type Plan = {courses:Course[]; enrollments:Enrollment[]; lessons:Lesson[]};
+export type LessonChange = {
+  id:string; lessonId:string; original:string; proposed:string; reason:string;
+  status:'PENDING'|'APPROVED'|'REJECTED'|'WITHDRAWN'|'SUPERSEDED'|'EXPIRED'; response?:string;
+};
+export type Plan = {courses:Course[]; enrollments:Enrollment[]; lessons:Lesson[]; changes:LessonChange[]};
 
 export async function academy<T = void>(path:string, method = 'GET', body?:object):Promise<T> {
   const token = localStorage.getItem('token');

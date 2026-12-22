@@ -60,7 +60,20 @@
   .ac-tabs button {padding-inline:9px;font-size:13px}
   .ac-content p {min-height:0}
 }
-.ac-availability {flex-basis:100%;border-top:1px solid #eee2d5;padding-top:4px}
+.ac-availability,.ac-change-form {flex-basis:100%;border-top:1px solid #eee2d5;padding-top:4px}
+.ac-changes {margin-block:28px}
+.ac-changes summary {cursor:pointer;color:#864021;font-weight:700;padding-block:12px}
+.ac-change {background:#fffaf5}
+.ac-change-head,.ac-times {display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.ac-change-head strong {background:#f6e6d6;padding:3px 10px;border-radius:12px}
+.ac-times {margin:12px 0}
+.ac-times b {color:#176452}
+.ac-decide {max-width:100%}
+.ac-decide form {width:min(100%,360px)}
+@media(max-width:560px){
+  .ac-times {flex-direction:column;align-items:start;gap:4px}
+  .ac-times svg {transform:rotate(90deg)}
+}
 .ac-availability button {margin-top:14px}
 .ac-registered,.ac-export button {display:inline-flex;align-items:center;gap:8px;color:#864021;font-weight:700}
 .ac-week {border:1px solid #eadfce;background:#fffaf4;padding:clamp(6px,1.5vw,18px);border-radius:18px}
