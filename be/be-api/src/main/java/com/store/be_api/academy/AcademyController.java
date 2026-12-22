@@ -11,6 +11,22 @@ import org.springframework.web.bind.annotation.*;
 @RequiredArgsConstructor
 public class AcademyController {
     private final AcademyService service;
+    private final AcademyNotifications notifications;
+
+    @GetMapping("/academy/notifications")
+    public AcademyNotifications.Inbox inbox(Principal user, @RequestParam(defaultValue="0") int offset) {
+        return notifications.inbox(service.student(user.getName()),offset);
+    }
+
+    @PutMapping("/academy/notifications/{id}/read")
+    public void read(Principal user, @PathVariable long id) {
+        notifications.read(service.student(user.getName()),id);
+    }
+
+    @PutMapping("/academy/notifications/read-all")
+    public void readAll(Principal user) {
+        notifications.read(service.student(user.getName()),null);
+    }
 
     public record CourseInput(String title, String description, boolean accepting) {}
     public record Registration(UUID courseId, String availability) {}

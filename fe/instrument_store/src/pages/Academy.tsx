@@ -306,7 +306,8 @@ function MonthlySchedule({plan,filter='',admin=false}:{plan:Plan;filter?:string;
 }
 
 function Agenda({plan,controls,filter='',refresh}:{plan:Plan; controls?:Controls; filter?:string; refresh:()=>void}) {
-  const [tab,setTab] = useState('Sắp tới');
+  const [params] = useSearchParams();
+  const [tab,setTab] = useState(controls && params.get('view')==='makeup'?'Chờ xếp bù':'Sắp tới');
   const [date,setDate] = useState('');
   const [anchor,setAnchor] = useState('');
   const now = useClock();
@@ -535,7 +536,9 @@ function EditorForm({editor,close,saved,plan}:{plan:Plan;editor:Editor;close:()=
 
 export function AcademyAdmin() {
   const {data:plan,status,refresh} = useData<Plan>('/admin/academy');
-  const [tab,setTab] = useState('Học viên');
+  const [params] = useSearchParams();
+  const view = params.get('view');
+  const [tab,setTab] = useState(view==='changes'?'Đổi lịch':view==='makeup'?'Lịch học':'Học viên');
   const [editor,setEditor] = useState<Editor|DirectoryEditor>();
   const [search,setSearch] = useState('');
   const [notice,setNotice] = useState('');

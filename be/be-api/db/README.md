@@ -1,6 +1,19 @@
 # Nâng cấp database InstrumentStore
 
-Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V11.
+Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V12.
+
+## Thông báo khóa học (V11 và V11.1)
+
+Chạy cả hai vị trí Flyway từ V10.1 trong cùng giao dịch trước khi triển khai ứng dụng. V11 tạo bảng academy_notifications. V11.1 bật RLS, thu hồi quyền trực tiếp của PUBLIC, anon và authenticated, giới hạn một lời nhắc còn hiệu lực cho mỗi buổi và tạo lời nhắc cho các buổi tương lai chưa hủy. Với lịch cũ còn dưới 24 giờ, lời nhắc hiện ngay sau khi nâng cấp.
+
+- Học viên nhận tin xếp, đổi, hủy, xếp bù và kết quả duyệt đổi lịch. Một chuỗi nhiều tuần có một thông báo xếp lịch và lời nhắc riêng cho từng buổi.
+- Admin đang hoạt động nhận tin đăng ký, yêu cầu đổi lịch và buổi bị hủy cần xếp bù. Email gửi đến địa chỉ từng tài khoản admin. STORE_ADMIN_EMAIL vẫn dành cho quy trình hủy đơn hàng.
+- Lời nhắc hiện trước 24 giờ theo giờ Việt Nam, hết hiệu lực khi buổi học bắt đầu. Khi xếp hoặc đổi lịch mới trong vòng 24 giờ, chỉ gửi tin cập nhật ngay. Hủy hoặc đổi buổi sẽ loại bỏ lời nhắc cũ.
+- Chuông kiểm tra mỗi phút khi trang đang hiển thị và khi mở danh sách. Mỗi trang có 15 thông báo. Đánh dấu tất cả chỉ tác động đến thông báo hiện có của chính người đăng nhập.
+
+Email dùng SMTP_HOST, SMTP_PORT (mặc định 587), SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM (mặc định SMTP_USERNAME) và FRONTEND_BASE_URL. Bật STARTTLS trên máy chủ SMTP. Cấu hình store.mail.enabled=false tạm dừng gửi thư cho cả khóa học và đơn hàng. Hộp thông báo vẫn hoạt động khi SMTP chưa cấu hình. Khi bật lại, các thư còn hiệu lực sẽ được gửi, kể cả thư tồn đọng. Kiểm tra hàng đợi trước khi bật trên môi trường thật.
+
+Tác vụ xử lý tối đa 20 thư mỗi lượt, chờ 30 giây giữa các lượt và thử lại sau 5 phút nếu SMTP lỗi. Nếu tiến trình dừng sau khi SMTP đã nhận thư nhưng trước khi lưu sent_at, thư đó có thể được gửi lại.
 
 ## Học bù (V10 và V10.1)
 

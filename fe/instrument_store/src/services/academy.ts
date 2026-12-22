@@ -25,6 +25,7 @@ export async function academy<T = void>(path:string, method = 'GET', body?:objec
     const data = await res.json().catch(() => null);
     throw new Error(data?.message || 'Không thể xử lý yêu cầu. Hãy thử lại.');
   }
+  if (method !== 'GET' && !path.startsWith('/academy/notifications')) window.dispatchEvent(new Event('academy-change'));
   return method === 'GET' ? res.json() : undefined as T;
 }
 

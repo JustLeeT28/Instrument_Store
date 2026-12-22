@@ -126,6 +126,50 @@ class AcademyTest {
                 .andExpect(status().isOk());
     }
 
+    @Autowired AcademyMail mail;
+
+    @Test
+    void inboxAndRemindersRespectVisibilityOwnershipAndRescheduling() throws Exception {
+        String owner = token(UserRole.STUDENT), other = token(UserRole.CUSTOMER), admin = token(UserRole.ADMIN);
+        UUID enrollment = UUID.fromString(enroll(owner,"70000000-0000-4000-8000-000000000002"));
+        var start = LocalDate.now().plusDays(80).atTime(13,0);
+        String lessons = "/admin/academy/lessons", inbox = "/academy/notifications";
+        mvc.perform(get(inbox)).andExpect(status().isUnauthorized());
+        mvc.perform(get(inbox).header("Authorization",admin)).andExpect(jsonPath("$.unread").value(1));
+        postAs(admin,lessons,new AcademyController.Slot(enrollment,start,60,104,104,2),200);
+        var data = mvc.perform(get(inbox).header("Authorization",owner))
+                .andExpect(jsonPath("$.unread").value(1)).andExpect(jsonPath("$.items.length()").value(1))
+                .andReturn().getResponse();
+        long notice = json.readTree(data.getContentAsByteArray()).at("/items/0/id").asLong();
+        mvc.perform(put(inbox+"/"+notice+"/read").header("Authorization",other)).andExpect(status().isNotFound());
+        mvc.perform(get(inbox).header("Authorization",other)).andExpect(jsonPath("$.unread").value(0));
+        mvc.perform(put(inbox+"/"+notice+"/read").header("Authorization",owner)).andExpect(status().isOk());
+        mvc.perform(get(inbox).header("Authorization",owner)).andExpect(jsonPath("$.unread").value(0));
+        String id = planFor(owner).at("/lessons/0/id").asText();
+        mvc.perform(put(lessons+"/"+id).header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(new AcademyController.Slot(enrollment,start.plusHours(2),60,104,104,1))))
+                .andExpect(status().isOk());
+        UUID key = UUID.fromString(id);
+        org.junit.jupiter.api.Assertions.assertEquals(1,db.update("""
+                UPDATE academy_notifications SET visible_at=?,next_attempt=? WHERE lesson_id=?
+                AND kind='REMINDER' AND NOT retired
+                """,OffsetDateTime.now().minusMinutes(1),OffsetDateTime.now().minusMinutes(1),key));
+        mvc.perform(get(inbox).header("Authorization",owner)).andExpect(jsonPath("$.unread").value(2));
+        var outbox = new ArrayList<org.springframework.mail.SimpleMailMessage>();
+        org.springframework.mail.MailSender fake = messages -> Collections.addAll(outbox,messages);
+        mail.dispatch(fake,"test@example.org");
+        mail.dispatch(fake,"test@example.org");
+        var reminders = outbox.stream().filter(m->m.getSubject().contains("Nhắc lịch")).toList();
+        org.junit.jupiter.api.Assertions.assertEquals(1,reminders.size());
+        org.junit.jupiter.api.Assertions.assertTrue(reminders.get(0).getText().contains("15:00"));
+        mvc.perform(delete(lessons+"/"+id).header("Authorization",admin)).andExpect(status().isOk());
+        mvc.perform(get(inbox).header("Authorization",admin))
+                .andExpect(jsonPath("$.items[0].path").value("/admin/academy?view=makeup"));
+        mvc.perform(put(inbox+"/read-all").header("Authorization",owner)).andExpect(status().isOk());
+        mvc.perform(get(inbox).header("Authorization",owner)).andExpect(jsonPath("$.unread").value(0));
+        mvc.perform(get(inbox).header("Authorization",admin)).andExpect(jsonPath("$.unread").value(2));
+    }
+
     String token(UserRole role) {
         var user = users.saveAndFlush(User.builder().email(UUID.randomUUID()+"@example.com")
                 .passwordHash("unused").role(role).build());

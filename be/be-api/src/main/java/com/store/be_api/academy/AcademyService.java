@@ -17,6 +17,7 @@ import static org.springframework.http.HttpStatus.*;
 public class AcademyService {
     private final JdbcTemplate db;
     private final UserRepository users;
+    private final AcademyNotifications notifications;
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
     public record Course(UUID id, String title, String description, boolean accepting) {}
     public record Enrollment(UUID id, UUID courseId, String availability, String name, String email) {}
@@ -193,6 +194,7 @@ public class AcademyService {
             throw new ResponseStatusException(CONFLICT, "Bạn đã đăng ký khóa này.");
         db.update("INSERT INTO music_enrollments(id,course_id,student_id,availability) VALUES(?,?,?,?)",
                 UUID.randomUUID(), input.courseId(), studentId, availability);
+        notifications.enrolled(input.courseId());
     }
 
     @Transactional
@@ -235,6 +237,7 @@ public class AcademyService {
                 INSERT INTO music_lesson_changes(id,lesson_id,original_start,proposed_start,reason,status)
                 VALUES(?,?,?,?,?,'PENDING')
                 """, UUID.randomUUID(),lessonId,input.original(),start,text(input.reason(),400));
+        notifications.requested(lessonId,start);
     }
 
     private ResponseStatusException stale() {
@@ -251,6 +254,7 @@ public class AcademyService {
                 AND lesson_id IN (SELECT l.id FROM music_lessons l JOIN music_enrollments e
                 ON l.enrollment_id=e.id WHERE e.student_id=?)
                 """,id,now,now,studentId) != 1) throw stale();
+        notifications.retire(db.queryForObject("SELECT lesson_id FROM music_lesson_changes WHERE id=?",UUID.class,id),"REQUEST");
     }
 
     @Transactional
@@ -274,7 +278,9 @@ public class AcademyService {
                 """,input.approve() ? "APPROVED" : "REJECTED",
                 input.approve() ? null : text(input.response(),400),admin,id);
         // Any scheduling conflict rolls back the decision in this same transaction.
-        if (input.approve()) schedule(slots.get(0).getKey(),slots.get(0).getValue());
+        var change = slots.get(0);
+        if (input.approve()) saveSlot(change.getKey(),change.getValue(),null,"APPROVED");
+        else notifications.rejected(change.getKey());
     }
 
     private void supersede(UUID lesson) {
@@ -298,15 +304,15 @@ public class AcademyService {
                 """, UUID.class, original, slot.enrollmentId(), LocalDateTime.now(VN)).isEmpty())
             throw new ResponseStatusException(CONFLICT,
                     "Chỉ xếp một lịch bù cho buổi gốc đã kết thúc hoặc đã hủy.");
-        saveSlot(null, slot, original);
+        saveSlot(null, slot, original, "MAKEUP");
     }
 
     @Transactional
     public void schedule(UUID id, Slot slot) {
-        saveSlot(id, slot, null);
+        saveSlot(id, slot, null, id==null ? "SCHEDULED" : "MOVED");
     }
 
-    private void saveSlot(UUID id, Slot slot, UUID makeupFor) {
+    private void saveSlot(UUID id, Slot slot, UUID makeupFor, String kind) {
         if (slot.start() == null || slot.start().getSecond() != 0 || slot.start().getNano() != 0
                 || slot.minutes() < 15 || slot.minutes() > 240 || slot.weeks() < 1 || slot.weeks() > 52
                 || (id != null && slot.weeks() != 1))
@@ -345,6 +351,7 @@ public class AcademyService {
                     WHERE id=? AND enrollment_id=? AND NOT cancelled AND starts_at>?
                     """, slot.teacherId(),slot.roomId(),teachers.get(0),rooms.get(0),start,end,id,slot.enrollmentId(),now) == 0) throw immutable();
             if (id != null) supersede(id);
+            notifications.scheduled(key,kind,slot.weeks(),week);
         }
     }
 
@@ -358,5 +365,6 @@ public class AcademyService {
         if (db.update("UPDATE music_lessons SET cancelled=true WHERE id=? AND NOT cancelled AND starts_at>?",
                 id, LocalDateTime.now(VN)) == 0) throw immutable();
         supersede(id);
+        notifications.cancelled(id);
     }
 }

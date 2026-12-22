@@ -21,7 +21,7 @@ public class CancellationMail {
     private final JdbcTemplate db;
     private final SpringTemplateEngine templates;
     private final PayOSProperties web;
-    private final JavaMailSenderImpl sender = new JavaMailSenderImpl();
+    private final JavaMailSenderImpl sender;
     private final String admin;
     private final String from;
     private final boolean enabled;
@@ -30,29 +30,15 @@ public class CancellationMail {
             @Value("${store.mail.enabled:true}") boolean enabled,
             @Value("${STORE_ADMIN_EMAIL:}") String admin,
             @Value("${SMTP_FROM:${SMTP_USERNAME:}}") String from,
-            @Value("${SMTP_HOST:}") String host,
-            @Value("${SMTP_PORT:587}") int port,
-            @Value("${SMTP_USERNAME:}") String username,
-            @Value("${SMTP_PASSWORD:}") String password) {
+            com.store.be_api.config.StoreSmtp smtp) {
+        this.sender = smtp.sender();
         this.db = db;
         this.templates = templates;
         this.web = web;
         this.admin = admin;
         this.from = from;
-        this.enabled = enabled && !host.isBlank() && !admin.isBlank() && !from.isBlank();
+        this.enabled = enabled && !sender.getHost().isBlank() && !admin.isBlank() && !from.isBlank();
         if (enabled && !this.enabled) log.warn("Cancellation emails queued until SMTP and STORE_ADMIN_EMAIL are configured");
-        sender.setHost(host);
-        sender.setPort(port);
-        sender.setUsername(username);
-        sender.setPassword(password);
-        var props = sender.getJavaMailProperties();
-        props.setProperty("mail.smtp.auth", "true");
-        props.setProperty("mail.smtp.starttls.required", "true");
-        props.setProperty("mail.smtp.starttls.enable", "true");
-        props.setProperty("mail.smtp.ssl.checkserveridentity", "true");
-        for (String name : new String[]{"connectiontimeout","timeout","writetimeout"}) {
-            props.setProperty("mail.smtp." + name, "8000");
-        }
     }
 
     @Scheduled(fixedDelay = 30000, initialDelay = 15000)

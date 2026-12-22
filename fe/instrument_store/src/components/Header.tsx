@@ -1,3 +1,4 @@
+import { NotificationBell } from './NotificationBell';
 import { StoreMusic } from './StoreMusic';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
@@ -31,6 +32,7 @@ function Search({ initial, focus = false }: { initial: string; focus?: boolean }
 }
 
 function useShopSession() {
+  const [session,changeSession] = useState(0);
   const [signedIn, setSignedIn] = useState(isAuthenticated);
   const [admin, setAdmin] = useState(false);
   const [count, setCount] = useState(0);
@@ -42,6 +44,7 @@ function useShopSession() {
       const id = ++request;
       setSignedIn(!!token);
       if (token !== previous) {
+        changeSession(n=>n+1);
         setAdmin(false);
         setCount(0);
         previous = token;
@@ -70,15 +73,15 @@ function useShopSession() {
       window.removeEventListener('cart-change', cartChanged);
     };
   }, []);
-  return { signedIn, admin, count };
+  return { signedIn, admin, count, session };
 }
 
 export function Header() {
-  const { signedIn, admin, count } = useShopSession();
+  const { signedIn, admin, count, session } = useShopSession();
   const location = useLocation();
   const navigate = useNavigate();
   const [categories, setCategories] = useState<Category[]>(getCachedCategories);
-  const [panel, setPanel] = useState<'products' | 'account' | 'search' | null>(null);
+  const [panel, setPanel] = useState<'products' | 'account' | 'search' | 'notifications' | null>(null);
   const drawer = useRef<HTMLDialogElement>(null);
   const header = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -171,6 +174,8 @@ export function Header() {
           <button className="mh-action mh-mobile" aria-label="Mở tìm kiếm" aria-expanded={panel === 'search'}
             onClick={e => toggle('search', e.currentTarget)}><StoreIcon name={panel === 'search' ? 'close' : 'search'} /></button>
           <Link aria-label="Yêu thích" title="Yêu thích" className="mh-action mh-wide" to={privatePath('/favorite')}><StoreIcon name="heart" /></Link>
+          {signedIn && <NotificationBell key={session} open={panel==='notifications'} close={close}
+            toggle={button=>toggle('notifications',button)}/>}
           <Link aria-label={count ? 'Giỏ hàng, ' + count + ' sản phẩm' : 'Giỏ hàng'} title="Giỏ hàng" className="mh-action" to={privatePath('/cart')}>
             <StoreIcon name="bag" />{count > 0 && <span className="mh-count">{count > 99 ? '99+' : count}</span>}
           </Link>

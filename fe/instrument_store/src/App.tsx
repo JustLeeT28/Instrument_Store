@@ -35,7 +35,7 @@ function AppContent() {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/courses" element={<Courses />} />
-          <Route path="/schedule" element={<ProtectedRoute><MySchedule /></ProtectedRoute>} />
+          <Route path="/schedule" element={<ProtectedRoute><MySchedule key={location.key} /></ProtectedRoute>} />
           <Route path="/products" element={<ProductsPage key={location.search} />} />
           <Route path="/product/:slug" element={<ProductDetailPage />} />
           <Route path="/cart" element={<CartPage />} />
@@ -53,7 +53,7 @@ function AppContent() {
             }
           >
             <Route index element={<RevenueDashboard />} />
-            <Route path="academy" element={<AcademyAdmin />} />
+            <Route path="academy" element={<AcademyAdmin key={location.key} />} />
             <Route path="orders" element={<OrderManagement />} />
             <Route path="cancellations" element={<CancellationManagement />} />
             <Route path="products" element={<ProductManagement />} />
