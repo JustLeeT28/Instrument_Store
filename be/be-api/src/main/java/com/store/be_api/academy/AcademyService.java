@@ -21,7 +21,8 @@ public class AcademyService {
     public record Course(UUID id, String title, String description, boolean accepting) {}
     public record Enrollment(UUID id, UUID courseId, String availability, String name, String email) {}
     public record Lesson(UUID id, UUID enrollmentId, LocalDateTime start, LocalDateTime end,
-                         long teacherId, long roomId, String teacher, String room, boolean cancelled) {}
+                         long teacherId, long roomId, String teacher, String room, boolean cancelled,
+                         UUID makeupFor) {}
     public record Change(UUID id, UUID lessonId, LocalDateTime original, LocalDateTime proposed,
                          String reason, String status, String response) {}
     public record Plan(List<Course> courses, List<Enrollment> enrollments, List<Lesson> lessons, List<Change> changes,
@@ -136,7 +137,8 @@ public class AcademyService {
                 (r,i) -> new Lesson(r.getObject("id", UUID.class), r.getObject("enrollment_id", UUID.class),
                         r.getObject("starts_at", LocalDateTime.class), r.getObject("ends_at", LocalDateTime.class),
                         r.getLong("teacher_id"), r.getLong("room_id"),
-                        r.getString("teacher_name"), r.getString("room_name"), r.getBoolean("cancelled")), params);
+                        r.getString("teacher_name"), r.getString("room_name"), r.getBoolean("cancelled"),
+                        r.getObject("makeup_for", UUID.class)), params);
         var now = LocalDateTime.now(VN);
         var changes = db.query("""
                 SELECT c.* FROM music_lesson_changes c JOIN music_lessons l ON c.lesson_id=l.id
@@ -282,8 +284,29 @@ public class AcademyService {
                 """, lesson);
     }
 
+    private boolean hasMakeup(UUID id) {
+        return Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM music_lessons WHERE makeup_for=? AND NOT cancelled)", Boolean.class, id));
+    }
+
+    @Transactional
+    public void makeup(UUID original, Slot slot) {
+        lock();
+        if (slot.weeks()!=1 || hasMakeup(original) || db.queryForList("""
+                SELECT id FROM music_lessons WHERE id=? AND enrollment_id=? AND makeup_for IS NULL
+                AND (cancelled OR ends_at<=?)
+                """, UUID.class, original, slot.enrollmentId(), LocalDateTime.now(VN)).isEmpty())
+            throw new ResponseStatusException(CONFLICT,
+                    "Chỉ xếp một lịch bù cho buổi gốc đã kết thúc hoặc đã hủy.");
+        saveSlot(null, slot, original);
+    }
+
     @Transactional
     public void schedule(UUID id, Slot slot) {
+        saveSlot(id, slot, null);
+    }
+
+    private void saveSlot(UUID id, Slot slot, UUID makeupFor) {
         if (slot.start() == null || slot.start().getSecond() != 0 || slot.start().getNano() != 0
                 || slot.minutes() < 15 || slot.minutes() > 240 || slot.weeks() < 1 || slot.weeks() > 52
                 || (id != null && slot.weeks() != 1))
@@ -314,9 +337,9 @@ public class AcademyService {
                     + ". Chưa lưu thay đổi nào.");
             if (id == null) {
                 db.update("""
-                        INSERT INTO music_lessons(id,enrollment_id,teacher_id,room_id,teacher,room,starts_at,ends_at)
-                        VALUES(?,?,?,?,?,?,?,?)
-                        """,key,slot.enrollmentId(),slot.teacherId(),slot.roomId(),teachers.get(0),rooms.get(0),start,end);
+                        INSERT INTO music_lessons(id,enrollment_id,teacher_id,room_id,teacher,room,starts_at,ends_at,makeup_for)
+                        VALUES(?,?,?,?,?,?,?,?,?)
+                        """,key,slot.enrollmentId(),slot.teacherId(),slot.roomId(),teachers.get(0),rooms.get(0),start,end,makeupFor);
             } else if (db.update("""
                     UPDATE music_lessons SET teacher_id=?,room_id=?,teacher=?,room=?,starts_at=?,ends_at=?
                     WHERE id=? AND enrollment_id=? AND NOT cancelled AND starts_at>?

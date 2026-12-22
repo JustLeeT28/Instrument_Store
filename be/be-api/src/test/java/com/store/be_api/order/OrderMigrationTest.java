@@ -24,7 +24,7 @@ class OrderMigrationTest {
                     """);
             var upgrade = Flyway.configure().dataSource(url, "sa", "").placeholders(Map.of("snapshotType","clob"))
                     .baselineVersion("1").baselineOnMigrate(true).load();
-            assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(8);
+            assertThat(upgrade.migrate().migrationsExecuted).isEqualTo(9);
             assertThat(upgrade.migrate().migrationsExecuted).isZero();
             try (var rows = sql.executeQuery("""
                     select o.status, o.payment_status, o.total from orders o

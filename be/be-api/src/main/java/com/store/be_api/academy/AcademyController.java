@@ -91,6 +91,9 @@ public class AcademyController {
     @PostMapping("/admin/academy/lessons")
     public void schedule(@RequestBody Slot slot) { service.schedule(null, slot); }
 
+    @PostMapping("/admin/academy/lessons/{id}/makeup")
+    public void makeup(@PathVariable UUID id, @RequestBody Slot slot) { service.makeup(id, slot); }
+
     @PutMapping("/admin/academy/lessons/{id}")
     public void move(@PathVariable UUID id, @RequestBody Slot slot) { service.schedule(id, slot); }
 

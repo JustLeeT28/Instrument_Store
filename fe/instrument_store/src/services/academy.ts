@@ -3,7 +3,7 @@ import { API_BASE } from './api';
 
 export type Course = {id:string; title:string; description:string; accepting:boolean};
 export type Enrollment = {id:string; courseId:string; availability:string; name?:string; email?:string};
-export type Lesson = {id:string; enrollmentId:string; start:string; end:string; teacherId:number; roomId:number; teacher:string; room:string; cancelled:boolean};
+export type Lesson = {id:string; enrollmentId:string; start:string; end:string; teacherId:number; roomId:number; teacher:string; room:string; cancelled:boolean; makeupFor?:string|null};
 export type LessonChange = {
   id:string; lessonId:string; original:string; proposed:string; reason:string;
   status:'PENDING'|'APPROVED'|'REJECTED'|'WITHDRAWN'|'SUPERSEDED'|'EXPIRED'; response?:string;

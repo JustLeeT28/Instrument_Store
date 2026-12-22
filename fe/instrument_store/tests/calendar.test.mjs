@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarFile, inVietnam, weekDays } from '../src/services/calendar.ts';
+import { calendarFile, inVietnam, monthlySchedule, weekDays } from '../src/services/calendar.ts';
+
+test('a makeup counts once in the original month and cancellation reopens the gap',()=>{
+  const original = {id:'one',enrollmentId:'piano',start:'2026-12-31T10:00:00',cancelled:true};
+  const past = {...original,id:'two',cancelled:false};
+  const makeup = {...past,id:'three',makeupFor:'one',start:'2027-01-04T11:00:00'};
+  const list = [original,past,makeup];
+  assert.deepEqual(monthlySchedule(list,'2026-12').get('piano'),{planned:2,scheduled:2,makeup:1});
+  assert.equal(monthlySchedule(list,'2027-01').size,0);
+  makeup.cancelled = true;
+  assert.deepEqual(monthlySchedule(list,'2026-12').get('piano'),{planned:2,scheduled:1,makeup:0});
+  list.push({...makeup,id:'four',cancelled:false});
+  assert.deepEqual(monthlySchedule(list,'2026-12').get('piano'),{planned:2,scheduled:2,makeup:1});
+  list.push({...makeup,id:'five',makeupFor:'two'});
+  assert.deepEqual(monthlySchedule(list,'2026-12').get('piano'),{planned:2,scheduled:1,makeup:1});
+});
 
 test('Vietnam midnight and Monday to Sunday across New Year',()=>{
   assert.equal(inVietnam(Date.parse('2026-12-31T17:00:00Z')), '2027-01-01');

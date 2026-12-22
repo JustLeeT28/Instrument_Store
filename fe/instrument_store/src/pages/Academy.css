@@ -86,6 +86,10 @@
 .ac-days [aria-current=date] {border-color:#ad5226;color:#973a17}
 .ac-days button[aria-pressed=true] {background:#873c1d;color:white;border-color:#873c1d}
 .ac-export {justify-content:space-between;margin-top:16px}
+.ac-month {margin:20px 0;padding:14px 18px;border:1px solid #e7ddd2;border-radius:16px;background:#faf7f2}
+.ac-month summary {font-weight:700;cursor:pointer;color:#76381e}
+.ac-month label {max-width:240px}
+.ac-month .ac-row {padding:12px}
 .academy p.ac-hint {font-size:13px;margin:0;max-width:none}
 @media(max-width:560px){
   .ac-days {gap:2px}

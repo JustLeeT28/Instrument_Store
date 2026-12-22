@@ -34,6 +34,24 @@ function fold(line:string) {
   return result;
 }
 
+// A replacement belongs to the original month, even if it takes place later.
+export function monthlySchedule(lessons:Lesson[], month:string) {
+  const covered = new Set(lessons.filter(l=>l.makeupFor && !l.cancelled).map(l=>l.makeupFor));
+  const replaced = new Set(lessons.map(l=>l.makeupFor).filter(Boolean));
+  const totals = new Map<string,{planned:number; scheduled:number; makeup:number}>();
+  for (const lesson of lessons) {
+    if (lesson.makeupFor || lesson.start.slice(0,7)!==month) continue;
+    const total = totals.get(lesson.enrollmentId) ?? {planned:0,scheduled:0,makeup:0};
+    total.planned++;
+    if (covered.has(lesson.id)) {
+      total.makeup++;
+      total.scheduled++;
+    } else if (!lesson.cancelled && !replaced.has(lesson.id)) total.scheduled++;
+    totals.set(lesson.enrollmentId,total);
+  }
+  return totals;
+}
+
 export function calendarFile(plan:Plan, lessons:Lesson[], now:number) {
   const titles = new Map(plan.courses.map(c=>[c.id,c.title]));
   const courses = new Map(plan.enrollments.map(e=>[e.id,titles.get(e.courseId)]));
@@ -42,7 +60,7 @@ export function calendarFile(plan:Plan, lessons:Lesson[], now:number) {
     if (lesson.cancelled || lessonTime(lesson.end) <= now) continue;
     lines.push('BEGIN:VEVENT','UID:'+lesson.id+'@duy-nguyen','DTSTAMP:'+stamp(now),
       'DTSTART:'+stamp(lessonTime(lesson.start)),'DTEND:'+stamp(lessonTime(lesson.end)),
-      'SUMMARY:'+escapeText('Học '+(courses.get(lesson.enrollmentId) ?? 'nhạc cụ')),
+      'SUMMARY:'+escapeText((lesson.makeupFor?'Học bù ':'Học ')+(courses.get(lesson.enrollmentId) ?? 'nhạc cụ')),
       'DESCRIPTION:'+escapeText('Giáo viên '+lesson.teacher),
       'LOCATION:'+escapeText(lesson.room),'END:VEVENT');
   }

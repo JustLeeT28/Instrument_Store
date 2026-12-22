@@ -89,6 +89,43 @@ class AcademyTest {
                 .andExpect(status().isConflict());
     }
 
+    @Autowired org.springframework.jdbc.core.JdbcTemplate db;
+
+    @Test
+    void onlyAdminCanReplaceAnOriginalLessonOnce() throws Exception {
+        String admin = token(UserRole.ADMIN), owner = token(UserRole.STUDENT), other = token(UserRole.CUSTOMER);
+        UUID enrollment = UUID.fromString(enroll(owner, "70000000-0000-4000-8000-000000000001"));
+        UUID id = UUID.randomUUID();
+        var start = LocalDate.now().minusDays(2).atTime(11,0);
+        db.update("""
+                INSERT INTO music_lessons(id,enrollment_id,teacher_id,room_id,teacher,room,starts_at,ends_at)
+                VALUES(?,?,104,104,'Minh','B',?,?)
+                """,id,enrollment,start,start.plusHours(1));
+        String path = "/admin/academy/lessons/"+id;
+        var next = LocalDate.now().plusDays(45).atTime(18,0);
+        var slot = json.writeValueAsBytes(new AcademyController.Slot(enrollment,next,60,104,104,1));
+        mvc.perform(post(path+"/makeup").header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(new AcademyController.Slot(enrollment,next,60,104,104,2))))
+                .andExpect(status().isConflict());
+        mvc.perform(post(path+"/makeup").header("Authorization",owner).contentType("application/json").content(slot))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path+"/makeup").header("Authorization",admin).contentType("application/json").content(slot))
+                .andExpect(status().isOk());
+        mvc.perform(post(path+"/makeup").header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(new AcademyController.Slot(enrollment,next.plusDays(2),60,104,104,1))))
+                .andExpect(status().isConflict());
+        var mine = mvc.perform(get("/academy/me").header("Authorization",owner))
+                .andExpect(jsonPath("$.lessons[1].makeupFor").value(id.toString())).andReturn().getResponse();
+        mvc.perform(get("/academy/me").header("Authorization",other))
+                .andExpect(jsonPath("$.lessons.length()").value(0));
+        String makeup = "/admin/academy/lessons/"+json.readTree(mine.getContentAsByteArray()).at("/lessons/1/id").asText();
+        mvc.perform(post(makeup+"/makeup").header("Authorization",admin).contentType("application/json").content(slot))
+                .andExpect(status().isConflict());
+        mvc.perform(delete(makeup).header("Authorization",admin)).andExpect(status().isOk());
+        mvc.perform(post(path+"/makeup").header("Authorization",admin).contentType("application/json").content(slot))
+                .andExpect(status().isOk());
+    }
+
     String token(UserRole role) {
         var user = users.saveAndFlush(User.builder().email(UUID.randomUUID()+"@example.com")
                 .passwordHash("unused").role(role).build());

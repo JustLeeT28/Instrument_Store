@@ -1,6 +1,12 @@
 # Nâng cấp database InstrumentStore
 
-Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V10.
+Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V11.
+
+## Học bù (V10 và V10.1)
+
+V10 thêm liên kết makeup_for trên music_lessons. V10.1 giới hạn một lịch bù chưa hủy cho mỗi buổi gốc trên PostgreSQL. Chạy cả hai vị trí Flyway từ V9.1. Không có thay đổi cho các buổi đã xếp.
+
+Admin chọn một buổi gốc đã kết thúc hoặc đã hủy và xếp một buổi thay thế cho cùng đăng ký. Nếu cần bù lại, hủy lịch bù sắp tới rồi xếp từ buổi gốc. Số buổi dự kiến của tháng là số buổi gốc đã xếp trong tháng đó, tính cả buổi đã hủy. Một buổi bù thay cho một buổi gốc, kể cả khi sang tháng sau. Đây là thống kê lịch, không xác nhận việc đi học.
 
 ## Hồ sơ giáo viên và phòng học (V9 và V9.1)
 
