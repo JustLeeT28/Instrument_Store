@@ -58,7 +58,7 @@ export function AdminDashboard() {
         </div>
         <nav aria-label="Quản trị" id="admin-nav" onClick={e => { if ((e.target as Element).closest('a')) setOpen(false); }}
           className={`space-y-1 p-3 text-sm lg:block ${open ? 'block' : 'hidden'}`}>
-          <NavLink to="/admin" end className={navClass}>Thống kê doanh thu</NavLink>
+          <NavLink to="/admin" end className={navClass}>Tổng quan</NavLink>
           <NavLink to="/admin/users" className={navClass}>Quản lý tài khoản</NavLink>
           <NavLink to="/admin/academy" className={navClass}>Khóa học &amp; Lịch học</NavLink>
           <NavLink to="/admin/products" className={navClass}>Quản lý sản phẩm</NavLink>

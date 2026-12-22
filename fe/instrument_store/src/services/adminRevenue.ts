@@ -4,6 +4,7 @@ export type DailyRevenue = {
   date: string;
   revenue: number;
   orders: number;
+  placed: number;
 };
 
 export type TopProduct = {
@@ -23,6 +24,19 @@ export type RevenueStats = {
   countedOrders: number;
   cancelledOrders: number;
   soldItems: number;
+  shipping: number;
+  pendingRefunds: number;
+  reviewOrders: number;
+  previous: {startDate:string; endDate:string; revenue:number; orders:number; soldItems:number};
+  stages: {status:string; label:string; count:number}[];
+  inventory: {
+    products:number; available:number; reserved:number; empty:number; low:number;
+    alerts:{name:string; available:number}[];
+  };
+  academy: {
+    students:number;
+    courses:{title:string; registrations:number; students:number; lessons:number; makeups:number; cancelled:number}[];
+  };
   dailyRevenue: DailyRevenue[];
   topProducts: TopProduct[];
 };

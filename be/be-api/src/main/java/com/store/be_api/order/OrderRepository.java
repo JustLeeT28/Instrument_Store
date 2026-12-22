@@ -1,6 +1,5 @@
 package com.store.be_api.order;
 
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,5 +35,4 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     java.util.Optional<Order> findByPayosOrderCode(Long payosOrderCode);
     long countByUser(User user);
 
-    List<Order> findByCreatedAtBetweenOrderByCreatedAtAsc(OffsetDateTime start, OffsetDateTime end);
 }

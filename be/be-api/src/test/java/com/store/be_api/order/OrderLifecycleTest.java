@@ -151,12 +151,69 @@ class OrderLifecycleTest {
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PREPARING);
     }
 
+    @Autowired org.springframework.jdbc.core.JdbcTemplate db;
+
+    @Test
+    void dashboardUsesVietnamBoundariesAndAvoidsCountingAnOrderPerItem() {
+        var day = LocalDate.of(2035,1,2);
+        var midnight = day.atStartOfDay(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toOffsetDateTime();
+        for (var time : java.util.List.of(midnight.minusSeconds(1),midnight,midnight.plusDays(1))) {
+            var placed = create(OrderStatus.DELIVERED,PaymentStatus.PAID);
+            db.update("UPDATE orders SET created_at=? WHERE id=?",time,placed.getId());
+            for (int i=1;i<=6;i++)
+                db.update("INSERT INTO order_items(id,order_id,product_name,quantity,unit_price,line_total) VALUES(?,?,?,?,?,?)",
+                        UUID.randomUUID(),placed.getId(),"Test "+i,i,1,i);
+        }
+        db.update("UPDATE orders SET created_at=? WHERE id=?",midnight,create(OrderStatus.SHIPPING,PaymentStatus.PENDING).getId());
+        db.update("""
+                INSERT INTO products(id,name,slug,base_price,rating_avg,review_count,stock_qty,reserved_qty,created_at,updated_at)
+                VALUES(?,?,?,100,0,0,5,4,?,?)
+                """,UUID.randomUUID(),"Piano",UUID.randomUUID().toString(),midnight,midnight);
+        var stats = revenue.getRevenueStats(day,day);
+        assertThat(stats.getTotalOrders()).isEqualTo(2);
+        assertThat(stats.getTotalRevenue()).isEqualByComparingTo("10");
+        assertThat(stats.getPrevious().orders()).isOne();
+        assertThat(stats.getPrevious().soldItems()).isEqualTo(21);
+        assertThat(stats.getDailyRevenue().getFirst().getPlaced()).isEqualTo(2);
+        assertThat(stats.getSoldItems()).isEqualTo(21);
+        assertThat(stats.getTopProducts()).hasSize(5);
+        assertThat(stats.getTopProducts().getFirst().getQuantity()).isEqualTo(6);
+        assertThat(stats.getInventory().available()).isOne();
+        assertThat(stats.getInventory().low()).isOne();
+        assertThatThrownBy(()->revenue.getRevenueStats(day,day.plusDays(366))).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void dashboardCountsDistinctStudentsAndOnlyNonCancelledSessions() {
+        var day = LocalDate.of(2034,1,2);
+        var midnight = day.atStartOfDay(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toOffsetDateTime();
+        db.update("INSERT INTO music_teachers(id,name) VALUES(12,'Test')");
+        db.update("INSERT INTO music_rooms(id,name) VALUES(12,'Test')");
+        for (var course : db.queryForList("SELECT id FROM music_courses LIMIT 2",UUID.class)) {
+            var enrollment = UUID.randomUUID();
+            db.update("INSERT INTO music_enrollments(id,course_id,student_id,availability,created_at) VALUES(?,?,?,?,?)",
+                    enrollment,course,admin.getId(),"Test",midnight);
+            var original = UUID.randomUUID();
+            for (boolean cancelled : new boolean[]{true,false})
+                db.update("""
+                        INSERT INTO music_lessons(id,enrollment_id,teacher,room,teacher_id,room_id,starts_at,ends_at,cancelled,makeup_for)
+                        VALUES(?,?,'Test','Test',12,12,?,?,?,?)
+                        """,cancelled?original:UUID.randomUUID(),enrollment,day.atTime(8,0),day.atTime(9,0),
+                        cancelled,cancelled?null:original);
+        }
+        var data = revenue.getRevenueStats(day,day).getAcademy();
+        assertThat(data.students()).isOne();
+        assertThat(data.courses().stream().filter(c->c.registrations()==1 && c.students()==1
+                && c.makeups()==1 && c.lessons()==1 && c.cancelled()==1)).hasSize(2);
+    }
+
     @Test
     void onlyPaidNonCancelledOrdersCountTowardsRevenue() {
         create(OrderStatus.PENDING_PAYMENT, PaymentStatus.PENDING);
         create(OrderStatus.DELIVERED, PaymentStatus.REVIEW_REQUIRED);
         create(OrderStatus.CANCELLED, PaymentStatus.REFUND_PENDING);
-        var stats = revenue.getRevenueStats(LocalDate.now(), LocalDate.now());
+        var today = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        var stats = revenue.getRevenueStats(today,today);
         assertThat(stats.getCountedOrders()).isOne();
         assertThat(stats.getCancelledOrders()).isOne();
         assertThat(stats.getTotalRevenue()).isEqualByComparingTo(BigDecimal.TEN);

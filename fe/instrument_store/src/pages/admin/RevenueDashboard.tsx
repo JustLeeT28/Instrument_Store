@@ -1,341 +1,213 @@
-import { useEffect, useMemo, useState } from 'react';
-import { fetchRevenueStats, type RevenueStats } from '../../services/adminRevenue';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { fetchRevenueStats, type RevenueStats, type DailyRevenue } from '../../services/adminRevenue';
+import { inVietnam } from '../../services/calendar';
+import { StoreIcon } from '../../components/StoreIcon';
+import './RevenueDashboard.css';
 
-const currencyFormatter = new Intl.NumberFormat('vi-VN', {
-  style: 'currency',
-  currency: 'VND',
-  maximumFractionDigits: 0,
-});
+const money = (n:number) => n.toLocaleString('vi-VN',{style:'currency',currency:'VND',maximumFractionDigits:0});
+const num = (n:number) => n.toLocaleString('vi-VN',{maximumFractionDigits:1});
+const date = (iso:string) => iso.split('-').reverse().join('/');
+const compact = new Intl.NumberFormat('vi-VN',{notation:'compact',maximumFractionDigits:1});
 
-function formatCurrency(value: number) {
-  return currencyFormatter.format(value || 0);
+function range(days:number) {
+  const now = Date.now();
+  return {startDate:inVietnam(now-(days-1)*86400000),endDate:inVietnam(now)};
 }
 
-function formatDate(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-
-  return new Intl.DateTimeFormat('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-  }).format(date);
+function Metric({label,value,prior,currency=false}:{label:string;value:number;prior:number;currency?:boolean}) {
+  const change = prior ? (value-prior)*100/prior : 0;
+  return <article className="rv-card rv-metric">
+    <span>{label}</span>
+    <strong>{currency?money(value):num(value)}</strong>
+    <div>{prior>0 && <b data-trend={Math.sign(change)}>{change>0?'+':''}{num(change)}%</b>}
+      Kỳ trước {currency?money(prior):num(prior)}</div>
+  </article>;
 }
 
-function toInputDate(date: Date) {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, '0');
-  const day = `${date.getDate()}`.padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
+function periods(days:DailyRevenue[]) {
+  const step = Math.ceil(days.length/31);
+  const groups = [];
+  for (let i=0;i<days.length;i+=step) {
+    const part = days.slice(i,i+step);
+    const start = part[0].date;
+    const end = part[part.length-1].date;
+    groups.push({
+      label:date(start)+(start===end?'':' – '+date(end)),
+      tick:date(start).slice(0,5),
+      revenue:part.reduce((n,d)=>n+d.revenue,0),
+      placed:part.reduce((n,d)=>n+d.placed,0),
+    });
+  }
+  return groups;
 }
 
-function getDefaultRange() {
-  const end = new Date();
-  const start = new Date();
-  start.setDate(end.getDate() - 29);
+function Chart({stats}:{stats:RevenueStats}) {
+  const [field,choose] = useState<'revenue'|'placed'>('revenue');
+  const [selected,select] = useState<number>();
+  const groups = periods(stats.dailyRevenue);
+  const peak = Math.max(...groups.map(g=>g[field]));
+  const active = selected ?? groups.findIndex(g=>g[field]===peak);
+  const point = groups[active];
+  const cap = field==='placed' ? Math.max(4,Math.ceil(peak/4)*4) : Math.max(1,peak);
+  const ticks = Math.max(1,Math.ceil(groups.length/4));
+  return <section className="rv-card rv-chart">
+    <div className="rv-line">
+      <h2>Diễn biến bán hàng</h2>
+      <div className="rv-switch">
+        <button aria-pressed={field==='revenue'} onClick={()=>{choose('revenue');select(undefined);}}>Doanh thu</button>
+        <button aria-pressed={field==='placed'} onClick={()=>{choose('placed');select(undefined);}}>Đơn đặt</button>
+      </div>
+    </div>
+    {peak>0 ? <>
+      <div className="rv-point" aria-live="polite">
+        <span>{point.label}</span><strong>{money(point.revenue)}</strong><span>{num(point.placed)} đơn đặt</span>
+      </div>
+      <div className="rv-plot">
+        {[4,3,2,1,0].map(n=><div className="rv-axis" style={{bottom:n*25+'%'}} key={n}>
+          <span>{compact.format(cap*n/4)}</span></div>)}
+        <div className="rv-bars">
+          {groups.map((g,i)=><button key={g.label} aria-pressed={i===active}
+            aria-label={g.label+' · '+money(g.revenue)+' · '+g.placed+' đơn đặt'}
+            onMouseEnter={()=>select(i)} onFocus={()=>select(i)} onClick={()=>select(i)}>
+            <span style={{height:Math.max(1,g[field]*100/cap)+'%'}}/>
+            {i%ticks===0 && <small>{g.tick}</small>}
+          </button>)}
+        </div>
+      </div>
+      <p>Mỗi cột gồm tối đa {Math.ceil(stats.dailyRevenue.length/31)} ngày. Chọn cột để xem chi tiết.</p>
+    </> : <p className="rv-empty">{field==='revenue'?'Chưa có doanh thu':'Chưa có đơn đặt'} trong kỳ này.</p>}
+    <details><summary>Chi tiết theo ngày</summary>
+      <div className="rv-scroll"><table><thead><tr><th>Ngày</th><th>Đơn đặt</th><th>Đơn tính thu</th><th>Doanh thu</th></tr></thead>
+        <tbody>{stats.dailyRevenue.map(d=><tr key={d.date}><td>{date(d.date)}</td><td>{d.placed}</td>
+          <td>{d.orders}</td><td>{money(d.revenue)}</td></tr>)}</tbody></table></div>
+    </details>
+  </section>;
+}
 
-  return {
-    startDate: toInputDate(start),
-    endDate: toInputDate(end),
-  };
+function DashboardData({stats:s}:{stats:RevenueStats}) {
+  const {previous,inventory,academy} = s;
+  const courses = academy.courses;
+  const total = (key:'registrations'|'lessons'|'cancelled'|'makeups')=>courses.reduce((sum,c)=>sum+c[key],0);
+  return <>
+    <p>Đơn tạo từ {date(s.startDate)} đến {date(s.endDate)} · So với {date(previous.startDate)} – {date(previous.endDate)}</p>
+    <div className="rv-metrics">
+      <Metric label="Doanh thu" value={s.totalRevenue} prior={previous.revenue} currency/>
+      <Metric label="Đơn tính doanh thu" value={s.countedOrders} prior={previous.orders}/>
+      <Metric label="Giá trị trung bình / đơn" value={s.averageOrderValue} prior={previous.orders?previous.revenue/previous.orders:0} currency/>
+      <Metric label="Sản phẩm đã bán" value={s.soldItems} prior={previous.soldItems}/>
+    </div>
+    <div className="rv-grid">
+      <Chart stats={s}/>
+      <section className="rv-card">
+        <div className="rv-line"><h2>Đơn hàng</h2><Link to="/admin/orders">Quản lý <StoreIcon name="arrow" size={16}/></Link></div>
+        <strong className="rv-big">{num(s.totalOrders)} đơn</strong>
+        <div className="rv-stack" aria-hidden="true">
+          {s.stages.map(stage=><i key={stage.status} data-stage={stage.status} style={{flex:stage.count}}/>)}
+        </div>
+        {s.stages.map(stage=><div key={stage.status} className="rv-row">
+          <i data-stage={stage.status}/><span>{stage.label}</span><b>{num(stage.count)}</b>
+        </div>)}
+        {(s.pendingRefunds>0 || s.reviewOrders>0) && <div className="rv-action">
+          {s.pendingRefunds>0 && <Link to="/admin/cancellations">{s.pendingRefunds} đơn chờ hoàn tiền →</Link>}
+          {s.reviewOrders>0 && <Link to="/admin/orders">{s.reviewOrders} đơn cần đối soát →</Link>}
+        </div>}
+      </section>
+    </div>
+    <section className="rv-card rv-breakdown">
+      <h2>Cách tính doanh thu</h2>
+      <div><span>Tiền hàng <b>{money(s.grossRevenue)}</b></span><span>− Giảm giá <b>{money(s.totalDiscount)}</b></span>
+        <span>+ Phí vận chuyển <b>{money(s.shipping)}</b></span><span>= Doanh thu <b>{money(s.totalRevenue)}</b></span></div>
+      <p>Chỉ gồm đơn đã thanh toán và chưa hủy. Đơn COD được tính sau khi xác nhận thu tiền, theo ngày tạo đơn.</p>
+    </section>
+    <div className="rv-grid rv-pair">
+      <section className="rv-card">
+        <h2>Sản phẩm bán chạy</h2><p>Top 5 theo số lượng · Tiền hàng trước giảm giá</p>
+        {!s.topProducts.length && <p className="rv-empty">Chưa có sản phẩm bán ra.</p>}
+        {s.topProducts.map((product,i)=><div key={product.productName} className="rv-row">
+          <small>0{i+1}</small><span>{product.productName}</span>
+          <div><b>{num(product.quantity)} chiếc</b><small>{money(product.revenue)}</small></div>
+        </div>)}
+      </section>
+      <section className="rv-card">
+        <div className="rv-line"><h2>Tồn kho hiện tại</h2><Link to="/admin/products">Sản phẩm <StoreIcon name="arrow" size={16}/></Link></div>
+        <p>{inventory.products} mặt hàng · {num(inventory.available)} có thể bán · {num(inventory.reserved)} đang giữ</p>
+        <div className="rv-action">{inventory.empty} hết hàng · {inventory.low} sắp hết (còn 1–3)</div>
+        {inventory.alerts.map((item,i)=><div className="rv-row" key={i}><span>{item.name}</span>
+          <b>{item.available?'Còn '+item.available:'Hết hàng'}</b></div>)}
+        {!inventory.alerts.length && <p>Không có cảnh báo tồn kho.</p>}
+      </section>
+    </div>
+    <section className="rv-card">
+      <div className="rv-line"><h2>Học viên và lịch học</h2><Link to="/admin/academy">Quản lý lớp <StoreIcon name="arrow" size={16}/></Link></div>
+      <div className="rv-class">
+        <div><b>{num(academy.students)}</b>Học viên có lịch</div>
+        <div><b>{num(total('registrations'))}</b>Lượt đăng ký mới</div>
+        <div><b>{num(total('lessons'))}</b>Buổi theo lịch</div>
+        <div><b>{num(total('makeups'))}</b>Trong đó học bù</div>
+      </div>
+      <div className="rv-scroll"><table><thead><tr><th>Khóa học</th><th>Đăng ký mới</th><th>Học viên có lịch</th>
+        <th>Buổi theo lịch</th><th>Học bù</th><th>Đã hủy</th></tr></thead>
+        <tbody>{courses.map(c=><tr key={c.title}><td>{c.title}</td><td>{c.registrations}</td><td>{c.students}</td>
+          <td>{c.lessons}</td><td>{c.makeups}</td><td>{c.cancelled}</td></tr>)}</tbody>
+      </table></div>
+      <p>Mỗi học viên có lịch chỉ tính một lần trong tổng. Buổi học tính theo ngày diễn ra, gồm buổi bù và loại trừ buổi đã hủy.</p>
+    </section>
+  </>;
+}
+
+type Range = ReturnType<typeof range>;
+
+function Report({period}:{period:Range}) {
+  const [stats,setStats] = useState<RevenueStats>();
+  const [error,setError] = useState('');
+  useEffect(()=>{
+    let live=true;
+    fetchRevenueStats(period.startDate,period.endDate)
+      .then(data=>{if(live) setStats(data);})
+      .catch(()=>{if(live) setError('Không tải được báo cáo. Kiểm tra kết nối rồi nhấn Làm mới.');});
+    return ()=>{live=false;};
+  },[period]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!stats) return <div className="rv-card rv-empty" role="status">Đang tổng hợp dữ liệu…</div>;
+  return <DashboardData stats={stats}/>;
 }
 
 export function RevenueDashboard() {
-  const initialRange = useMemo(() => getDefaultRange(), []);
-  const [startDate, setStartDate] = useState(initialRange.startDate);
-  const [endDate, setEndDate] = useState(initialRange.endDate);
-  const [stats, setStats] = useState<RevenueStats | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [hoveredPoint, setHoveredPoint] = useState<{
-    date: string;
-    revenue: number;
-    orders: number;
-    x: number;
-    y: number;
-  } | null>(null);
-
-  useEffect(() => {
-    let mounted = true;
-
-    setLoading(true);
-    fetchRevenueStats(startDate, endDate)
-      .then(data => {
-        if (!mounted) return;
-        setStats(data);
-        setError(null);
-      })
-      .catch(err => {
-        if (!mounted) return;
-        setError(err instanceof Error ? err.message : 'Không thể tải thống kê doanh thu');
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-
-    return () => {
-      mounted = false;
-    };
-  }, [startDate, endDate]);
-
-  const maxDailyRevenue = useMemo(() => {
-    if (!stats?.dailyRevenue.length) return 0;
-    return Math.max(...stats.dailyRevenue.map(item => item.revenue));
-  }, [stats]);
-
-  const lineChart = useMemo(() => {
-    const dailyRevenue = stats?.dailyRevenue ?? [];
-    const width = Math.max((dailyRevenue.length - 1) * 64, 720);
-    const height = 320;
-    const padding = 40;
-    const chartHeight = height - padding * 2;
-    const chartWidth = width - padding * 2;
-    const maxValue = maxDailyRevenue || 1;
-
-    const points = dailyRevenue.map((day, index) => {
-      const x = dailyRevenue.length === 1
-        ? width / 2
-        : padding + (index / (dailyRevenue.length - 1)) * chartWidth;
-      const y = padding + chartHeight - (day.revenue / maxValue) * chartHeight;
-
-      return { ...day, x, y };
-    });
-
-    return {
-      width,
-      height,
-      points,
-      path: points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' '),
-      areaPath: points.length
-        ? `${points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`).join(' ')} L ${points[points.length - 1].x} ${height - padding} L ${points[0].x} ${height - padding} Z`
-        : '',
-      gridLines: [0, 1, 2, 3].map(index => padding + (index / 3) * chartHeight),
-    };
-  }, [maxDailyRevenue, stats]);
-
-  function applyQuickRange(days: number) {
-    const end = new Date();
-    const start = new Date();
-    start.setDate(end.getDate() - (days - 1));
-    setStartDate(toInputDate(start));
-    setEndDate(toInputDate(end));
+  const [period,setPeriod] = useState(()=>range(30));
+  const [draft,setDraft] = useState(period);
+  const [revision,setRevision] = useState(0);
+  const days = (Date.parse(draft.endDate)-Date.parse(draft.startDate))/86400000+1;
+  const valid = days>=1 && days<=366;
+  const changed = draft.startDate!==period.startDate || draft.endDate!==period.endDate;
+  function apply(next:Range) {
+    setDraft(next);
+    setPeriod(next);
+    setRevision(n=>n+1);
   }
-
-  return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      <div className="space-y-4">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-widest text-amber-700">Admin</p>
-          <h2 className="mt-1 text-2xl font-bold text-slate-950">Thống kê doanh thu</h2>
-          <p className="mt-2 text-sm text-slate-500">Tính theo các đơn hàng không bị hủy trong khoảng ngày đã chọn.</p>
-        </div>
-
-        <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
-          <div className="grid gap-3 md:grid-cols-[minmax(0,150px)_minmax(0,150px)_1fr]">
-            <label className="text-xs font-semibold uppercase tracking-widest text-slate-500">
-              Từ ngày
-              <input
-                type="date"
-                value={startDate}
-                onChange={event => setStartDate(event.target.value)}
-                className="mt-2 block w-full rounded-md border border-slate-200 px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
-              />
-            </label>
-            <label className="text-xs font-semibold uppercase tracking-widest text-slate-500">
-              Đến ngày
-              <input
-                type="date"
-                value={endDate}
-                onChange={event => setEndDate(event.target.value)}
-                className="mt-2 block w-full rounded-md border border-slate-200 px-3 py-2 text-sm font-medium text-slate-900 outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
-              />
-            </label>
-            <div className="flex flex-wrap items-end gap-2">
-              {[7, 30, 90].map(days => (
-                <button
-                  key={days}
-                  type="button"
-                  onClick={() => applyQuickRange(days)}
-                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700"
-                >
-                  {days} ngày
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {error && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-          {error}
-        </div>
-      )}
-
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatBox label="Doanh thu" value={stats ? formatCurrency(stats.totalRevenue) : '...'} icon="payments" />
-        <StatBox label="Đơn tính doanh thu" value={stats ? stats.countedOrders.toLocaleString('vi-VN') : '...'} icon="receipt_long" />
-        <StatBox label="Giá trị TB/đơn" value={stats ? formatCurrency(stats.averageOrderValue) : '...'} icon="monitoring" />
-        <StatBox label="Sản phẩm đã bán" value={stats ? stats.soldItems.toLocaleString('vi-VN') : '...'} icon="inventory_2" />
-      </div>
-
-      <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex flex-col gap-2 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h3 className="text-lg font-bold text-slate-950">Doanh thu theo ngày</h3>
-              <p className="text-sm text-slate-500">
-                {stats ? `${stats.startDate} đến ${stats.endDate}` : 'Đang tải dữ liệu'}
-              </p>
-            </div>
-            {loading && <span className="text-sm font-semibold text-amber-700">Đang tải...</span>}
-          </div>
-
-          <div className="mt-5 pb-2">
-            {stats?.dailyRevenue.length ? (
-              <div className="relative min-w-0">
-                <svg
-                  viewBox={`0 0 ${lineChart.width} ${lineChart.height}`}
-                  className="h-[360px] w-full"
-                  role="img"
-                  aria-label="Biểu đồ đường doanh thu theo ngày"
-                  onMouseLeave={() => setHoveredPoint(null)}
-                >
-                  <defs>
-                    <linearGradient id="revenueLineArea" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="rgb(245 158 11)" stopOpacity="0.22" />
-                      <stop offset="100%" stopColor="rgb(245 158 11)" stopOpacity="0.02" />
-                    </linearGradient>
-                  </defs>
-
-                  {lineChart.gridLines.map(lineY => (
-                    <line
-                      key={lineY}
-                      x1="24"
-                      x2={lineChart.width - 24}
-                      y1={lineY}
-                      y2={lineY}
-                      stroke="rgb(226 232 240)"
-                      strokeDasharray="4 6"
-                    />
-                  ))}
-
-                  {lineChart.areaPath && <path d={lineChart.areaPath} fill="url(#revenueLineArea)" />}
-                  {lineChart.path && (
-                    <path
-                      d={lineChart.path}
-                      fill="none"
-                      stroke="rgb(217 119 6)"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth="3"
-                    />
-                  )}
-
-                  {lineChart.points.map(point => (
-                    <g
-                      key={point.date}
-                      className="cursor-pointer"
-                      onMouseEnter={() => setHoveredPoint(point)}
-                      onMouseMove={() => setHoveredPoint(point)}
-                    >
-                      <circle cx={point.x} cy={point.y} r="4.5" fill="white" stroke="rgb(217 119 6)" strokeWidth="3" />
-                      <circle cx={point.x} cy={point.y} r="18" fill="transparent" />
-                    </g>
-                  ))}
-
-                  {hoveredPoint && (
-                    <g pointerEvents="none">
-                      <line
-                        x1={hoveredPoint.x}
-                        x2={hoveredPoint.x}
-                        y1="40"
-                        y2={lineChart.height - 40}
-                        stroke="rgb(148 163 184)"
-                        strokeDasharray="4 6"
-                      />
-                      <circle cx={hoveredPoint.x} cy={hoveredPoint.y} r="7" fill="rgb(217 119 6)" />
-                      <circle cx={hoveredPoint.x} cy={hoveredPoint.y} r="12" fill="rgb(217 119 6)" opacity="0.15" />
-                    </g>
-                  )}
-                </svg>
-
-                {hoveredPoint && (
-                  <div
-                    className="pointer-events-none absolute z-10 w-56 rounded-lg bg-slate-950 px-4 py-3 text-white shadow-xl"
-                    style={{
-                      left: `${(hoveredPoint.x / lineChart.width) * 100}%`,
-                      top: `${(hoveredPoint.y / lineChart.height) * 100}%`,
-                      transform: hoveredPoint.x > lineChart.width * 0.72
-                        ? 'translate(-105%, -70%)'
-                        : 'translate(14px, -70%)',
-                    }}
-                  >
-                    <p className="text-base font-bold leading-tight">{formatCurrency(hoveredPoint.revenue)}</p>
-                    <p className="mt-1 text-sm font-medium text-slate-300">
-                      {formatDate(hoveredPoint.date)} - {hoveredPoint.orders} đơn
-                    </p>
-                  </div>
-                )}
-              </div>
-            ) : (
-              !loading && (
-                <div className="flex h-[360px] w-full items-center justify-center text-sm text-slate-500">
-                  Chưa có dữ liệu doanh thu.
-                </div>
-              )
-            )}
-          </div>
-        </section>
-
-        <section className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="border-b border-slate-100 pb-4">
-            <h3 className="text-lg font-bold text-slate-950">Sản phẩm bán chạy</h3>
-            <p className="text-sm text-slate-500">Xếp theo doanh thu dòng hàng.</p>
-          </div>
-
-          <div className="mt-5 space-y-4">
-            {stats?.topProducts.map((product, index) => (
-              <div key={product.productName} className="rounded-lg border border-slate-100 bg-slate-50/70 p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold uppercase tracking-widest text-amber-700">#{index + 1}</p>
-                    <p className="mt-1 truncate font-semibold text-slate-950">{product.productName}</p>
-                  </div>
-                  <p className="shrink-0 text-sm font-bold text-slate-900">{product.quantity} sp</p>
-                </div>
-                <p className="mt-3 text-lg font-bold text-emerald-700">{formatCurrency(product.revenue)}</p>
-              </div>
-            ))}
-
-            {!loading && stats?.topProducts.length === 0 && (
-              <div className="rounded-lg border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500">
-                Chưa có sản phẩm nào trong khoảng ngày này.
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
-
-      <div className="grid gap-3 md:grid-cols-3">
-        <StatBox label="Doanh thu trước giảm" value={stats ? formatCurrency(stats.grossRevenue) : '...'} icon="sell" compact />
-        <StatBox label="Tổng giảm giá" value={stats ? formatCurrency(stats.totalDiscount) : '...'} icon="local_offer" compact />
-        <StatBox label="Đơn đã hủy" value={stats ? stats.cancelledOrders.toLocaleString('vi-VN') : '...'} icon="cancel" compact />
-      </div>
+  return <div className="rv">
+    <div className="rv-line">
+      <div><small>Duy Nguyễn · Quản trị</small><h1>Tổng quan</h1></div>
+      <span>Giờ Việt Nam · GMT+7</span>
     </div>
-  );
-}
-
-function StatBox({ label, value, icon, compact = false }: { label: string; value: string; icon: string; compact?: boolean }) {
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-widest text-slate-400">{label}</p>
-        <span className="material-symbols-outlined text-[22px] text-amber-600">{icon}</span>
+    <form className="rv-filters" onSubmit={e=>{e.preventDefault();if(valid) apply(draft);}}>
+      <div className="rv-switch">
+        {[7,30,90].map(n=>{
+          const quick = range(n);
+          return <button key={n} type="button"
+            aria-pressed={quick.startDate===draft.startDate && quick.endDate===draft.endDate}
+            onClick={()=>apply(quick)}>{n} ngày</button>;
+        })}
       </div>
-      <p className={`mt-2 font-bold text-slate-950 ${compact ? 'text-2xl' : 'text-3xl'}`}>{value}</p>
-    </div>
-  );
+      <label>Từ ngày<input type="date" required value={draft.startDate}
+        onChange={e=>setDraft({...draft,startDate:e.target.value})}/></label>
+      <label>Đến ngày<input type="date" required value={draft.endDate}
+        onChange={e=>setDraft({...draft,endDate:e.target.value})}/></label>
+      <button className="rv-apply" disabled={!valid}>{changed?'Áp dụng':'Làm mới'}</button>
+    </form>
+    {!valid && <p role="alert">Chọn khoảng thời gian từ 1 đến 366 ngày, ngày bắt đầu không sau ngày kết thúc.</p>}
+    <Report key={revision} period={period}/>
+  </div>;
 }
 
 export default RevenueDashboard;

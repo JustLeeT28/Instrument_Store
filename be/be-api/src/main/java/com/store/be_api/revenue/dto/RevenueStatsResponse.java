@@ -24,6 +24,21 @@ public class RevenueStatsResponse {
     private int countedOrders;
     private int cancelledOrders;
     private int soldItems;
+    private BigDecimal shipping;
+    private int pendingRefunds;
+    private int reviewOrders;
+    private Comparison previous;
+    private List<Stage> stages;
+    private Inventory inventory;
+    private Academy academy;
+
+    public record Comparison(LocalDate startDate, LocalDate endDate, BigDecimal revenue, int orders, int soldItems) {}
+    public record Stage(String status, String label, int count) {}
+    public record Stock(String name, int available) {}
+    public record Inventory(int products, int available, int reserved, int empty, int low, List<Stock> alerts) {}
+    public record Course(String title, int registrations, int students, int lessons, int makeups, int cancelled) {}
+    public record Academy(int students, List<Course> courses) {}
+
     private List<DailyRevenue> dailyRevenue;
     private List<TopProduct> topProducts;
 
@@ -35,6 +50,7 @@ public class RevenueStatsResponse {
         private LocalDate date;
         private BigDecimal revenue;
         private int orders;
+        private int placed;
     }
 
     @Data
