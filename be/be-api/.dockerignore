@@ -1,0 +1,14 @@
+# Only send the files needed by the Maven build.
+**
+!pom.xml
+!mvnw
+!.mvn/
+!.mvn/**
+!src/
+!src/main/
+!src/main/**
+**/.env
+**/.env.*
+**/*.dump
+**/*.pem
+**/*.key
