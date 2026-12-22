@@ -110,11 +110,11 @@ export const LoginPage = () => {
           <img
             className="absolute inset-0 h-full w-full object-cover"
             src="https://lh3.googleusercontent.com/aida-public/AB6AXuAcUlFfINaYs0hzV1wRFL7353a5l-zf82d0pMGMGlLS0JSsWuRjubNYRi_9USKzQvJkS04R-aA7WYw2HcjNtuwiNG34Fdm2crAiUIjHaoy7hVeckjlIcjg6QBRVnw2JR7ruXrl9n4xMKHW9qCg8MlPmImew8gGvSf4PtFH67WHdU2D32SDaoEN6WNxcgZDPjdgOYvGwMzLk4anXIKiR51kD_4SSeie1h6Jaxuil5tLaN_odgsSYPrz7oSC61v99lLzurrm5IMOqrhlw"
-            alt="Không gian xưởng thủ công của Melody House"
+            alt="Không gian xưởng thủ công của Duy Nguyễn"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent"></div>
           <div className="absolute bottom-16 left-16 max-w-md text-white">
-            <p className="text-xs font-semibold uppercase tracking-[0.4em] text-amber-200">Melody House</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.4em] text-amber-200">Duy Nguyễn</p>
             <h1 className="mt-4 font-noto-serif text-4xl font-semibold leading-tight">
               Âm thanh từ những đôi tay bậc thầy
             </h1>

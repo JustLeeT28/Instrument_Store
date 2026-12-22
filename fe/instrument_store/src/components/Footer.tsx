@@ -3,8 +3,9 @@ export const Footer = () => {
     <footer className="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-50 font-noto-serif text-sm tracking-wide w-full mt-24 border-t border-slate-200 dark:border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-16 py-10 md:py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 md:gap-12">
         <div className="col-span-1 md:col-span-1">
-          <span className="text-xl font-semibold text-slate-900 dark:text-slate-50 block mb-6 uppercase tracking-widest">
-            Melody House
+          <span className="text-xl font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-3 mb-6">
+            <img src="/duy-nguyen.png" alt="" width="64" height="64" className="rounded-full" loading="lazy" />
+            Duy Nguyễn
           </span>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
             Đánh thức linh hồn âm thanh bằng công nghệ hiện đại và nghệ thuật chế tác thủ công bằng tình yêu và sự tần tụy </p>

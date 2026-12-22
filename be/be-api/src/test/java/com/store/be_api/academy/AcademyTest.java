@@ -16,10 +16,78 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:academy;MODE=PostgreSQL")
 @AutoConfigureMockMvc
 class AcademyTest {
+    @org.junit.jupiter.api.BeforeAll
+    static void directory(@Autowired org.springframework.jdbc.core.JdbcTemplate db) {
+        db.update("INSERT INTO music_teachers(id,name) VALUES(101,'Linh'),(102,'An'),(103,'Mai'),(104,'Minh')");
+        db.update("INSERT INTO music_rooms(id,name) VALUES(101,'Piano 1'),(102,'Violin 3'),(103,'A'),(104,'B')");
+    }
+
+    @Test
+    void onlyAdminManagesDirectoryAndPublishedProfilesAreOptIn() throws Exception {
+        var admin = token(UserRole.ADMIN);
+        var student = token(UserRole.STUDENT);
+        var path = "/admin/academy/teachers";
+        var teacher = new AcademyController.TeacherInput("Lan","Guitar",7,"","Nhạc viện","Đệm hát",true,true);
+        var body = json.writeValueAsBytes(teacher);
+        mvc.perform(post(path).header("Authorization",student).contentType("application/json").content(body))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(path).header("Authorization",admin).contentType("application/json").content(body))
+                .andExpect(status().isOk());
+        var result = mvc.perform(get("/teachers")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].name").value("Lan"))
+                .andReturn().getResponse();
+        long teacherId = json.readTree(result.getContentAsByteArray()).get(0).get("id").asLong();
+        String enrollment = enroll(student,"70000000-0000-4000-8000-000000000001");
+        var slot = new AcademyController.Slot(UUID.fromString(enrollment),LocalDate.now().plusDays(15).atTime(9,0),
+                45,teacherId,101,1);
+        mvc.perform(post("/admin/academy/lessons").header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(slot))).andExpect(status().isOk());
+        mvc.perform(put(path+"/"+teacherId).header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(new AcademyController.TeacherInput("Lan","Guitar",7,"","","",false,false))))
+                .andExpect(status().isOk());
+        mvc.perform(get("/teachers")).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/academy/me").header("Authorization",student))
+                .andExpect(jsonPath("$.teachers.length()").value(0)).andExpect(jsonPath("$.lessons[0].teacher").value("Lan"));
+        mvc.perform(post("/admin/academy/lessons").header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(new AcademyController.Slot(UUID.fromString(enrollment),
+                        slot.start().plusDays(1),45,teacherId,101,1)))).andExpect(status().isConflict());
+    }
+
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired UserRepository users;
     @Autowired JwtService jwt;
+
+    @Test
+    void adminCanRegisterAnExistingStudentAndManageRooms() throws Exception {
+        var admin = token(UserRole.ADMIN);
+        var user = users.saveAndFlush(User.builder().email(UUID.randomUUID()+"@example.com")
+                .passwordHash("unused").role(UserRole.STUDENT).build());
+        String student = "Bearer "+jwt.generateToken(user);
+        var registration = new AcademyController.AdminRegistration(user.getEmail(),
+                UUID.fromString("70000000-0000-4000-8000-000000000003"),"Thứ tư");
+        String path = "/admin/academy/enrollments";
+        mvc.perform(post(path).header("Authorization",student).contentType("application/json")
+                .content(json.writeValueAsBytes(registration))).andExpect(status().isForbidden());
+        mvc.perform(post(path).header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(registration))).andExpect(status().isOk());
+        var data = mvc.perform(get("/academy/me").header("Authorization",student)).andReturn().getResponse();
+        String id = json.readTree(data.getContentAsByteArray()).at("/enrollments/0/id").asText();
+        mvc.perform(put(path+"/"+id+"/availability").header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(new AcademyController.Availability("Thứ năm","Thứ tư"))))
+                .andExpect(status().isOk());
+        mvc.perform(get("/academy/me").header("Authorization",student))
+                .andExpect(jsonPath("$.enrollments[0].availability").value("Thứ năm"));
+        var room = new AcademyController.RoomInput("Studio",5,true);
+        String rooms = "/admin/academy/rooms";
+        mvc.perform(post(rooms).header("Authorization",student).contentType("application/json")
+                .content(json.writeValueAsBytes(room))).andExpect(status().isForbidden());
+        mvc.perform(post(rooms).header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(room))).andExpect(status().isOk());
+        mvc.perform(post(rooms).header("Authorization",admin).contentType("application/json")
+                .content(json.writeValueAsBytes(new AcademyController.RoomInput("studio",2,true))))
+                .andExpect(status().isConflict());
+    }
 
     String token(UserRole role) {
         var user = users.saveAndFlush(User.builder().email(UUID.randomUUID()+"@example.com")
@@ -64,7 +132,7 @@ class AcademyTest {
         var id = enroll(student, "70000000-0000-4000-8000-000000000002");
         var path = "/academy/enrollments/" + id + "/availability";
         var slot = new AcademyController.Slot(UUID.fromString(id), LocalDate.now().plusDays(6).atTime(10,0),
-                45, "Linh", "Piano 1", 1);
+                45, 101, 101, 1);
         mvc.perform(post("/admin/academy/lessons").header("Authorization",admin).contentType("application/json")
                 .content(json.writeValueAsBytes(slot))).andExpect(status().isOk());
         var body = json.writeValueAsBytes(new AcademyController.Availability("  Tối   thứ tư ", "Tối thứ ba"));
@@ -92,7 +160,7 @@ class AcademyTest {
         var enrollment = UUID.fromString(enroll(owner,"70000000-0000-4000-8000-000000000003"));
         var start = LocalDate.now().plusDays(14).atTime(11,0);
         String lessons = "/admin/academy/lessons";
-        var slot = new AcademyController.Slot(enrollment,start,45,"An","Violin 3",2);
+        var slot = new AcademyController.Slot(enrollment,start,45,102,102,2);
         mvc.perform(post(lessons).header("Authorization",admin).contentType("application/json")
                 .content(json.writeValueAsBytes(slot))).andExpect(status().isOk());
         var data = planFor(owner);
@@ -159,15 +227,15 @@ class AcademyTest {
         var b = enroll(other,guitar);
         var start = LocalDate.now().plusDays(10).atTime(15,0);
         String path = "/admin/academy/lessons";
-        var first = new AcademyController.Slot(UUID.fromString(a),start,60,"Mai","A",2);
+        var first = new AcademyController.Slot(UUID.fromString(a),start,60,103,103,2);
         mvc.perform(post(path).header("Authorization",student).contentType("application/json").content(json.writeValueAsBytes(first)))
                 .andExpect(status().isForbidden());
         mvc.perform(post(path).header("Authorization",admin).contentType("application/json").content(json.writeValueAsBytes(first)))
                 .andExpect(status().isOk());
         for (var slot : List.of(
-                new AcademyController.Slot(UUID.fromString(b),start.minusWeeks(1),60,"mai","B",2),
-                new AcademyController.Slot(UUID.fromString(b),start.plusMinutes(15),30,"Minh","a",1),
-                new AcademyController.Slot(UUID.fromString(a),start.minusMinutes(15),30,"Minh","B",1))) {
+                new AcademyController.Slot(UUID.fromString(b),start.minusWeeks(1),60,103,104,2),
+                new AcademyController.Slot(UUID.fromString(b),start.plusMinutes(15),30,104,103,1),
+                new AcademyController.Slot(UUID.fromString(a),start.minusMinutes(15),30,104,104,1))) {
             mvc.perform(post(path).header("Authorization",admin).contentType("application/json").content(json.writeValueAsBytes(slot)))
                     .andExpect(status().isConflict());
         }
@@ -175,7 +243,7 @@ class AcademyTest {
         var mine = mvc.perform(get("/academy/me").header("Authorization",student))
                 .andExpect(jsonPath("$.lessons.length()").value(2)).andReturn().getResponse();
         var id = json.readTree(mine.getContentAsByteArray()).at("/lessons/0/id").asText();
-        var moved = new AcademyController.Slot(UUID.fromString(a),start.plusHours(1),60,"Mai","A",1);
+        var moved = new AcademyController.Slot(UUID.fromString(a),start.plusHours(1),60,103,103,1);
         mvc.perform(put(path+"/"+id).header("Authorization",admin).contentType("application/json").content(json.writeValueAsBytes(moved)))
                 .andExpect(status().isOk());
         mvc.perform(delete(path+"/"+id).header("Authorization",admin)).andExpect(status().isOk());

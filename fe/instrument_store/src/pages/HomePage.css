@@ -1,3 +1,19 @@
+.faculty {background:#f7f2e9;color:#352419;padding-block:clamp(42px,6vw,92px);text-align:left;overflow-wrap:anywhere}
+.faculty-head {display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:18px;margin-bottom:32px}
+.faculty-head div>span,.faculty-info>span {font:700 12px/1.6 Manrope,sans-serif;letter-spacing:.13em;text-transform:uppercase;color:#99421f}
+.faculty h2,.faculty h3 {font:600 clamp(32px,4vw,54px)/1.18 'Noto Serif',Georgia,serif;letter-spacing:-.035em;margin:8px 0}
+.faculty h3 {font-size:25px}
+.faculty-head a,.faculty summary {font-weight:650;cursor:pointer;color:#7b391e}
+.faculty-head a {padding-bottom:5px;border-bottom:1px solid}
+.faculty-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,282px),1fr));gap:24px;align-items:start}
+.faculty article {border-radius:18px;overflow:hidden;background:white}
+.faculty-portrait {position:relative;display:grid;place-items:center;aspect-ratio:5/4;background:linear-gradient(130deg,#233e39,#39675c);color:#efd8b4;font:italic 84px Georgia,serif}
+.faculty article:nth-child(even) .faculty-portrait {background:linear-gradient(130deg,#592d21,#9b4a27)}
+.faculty-portrait img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
+.faculty-info {padding:24px}
+.faculty p {color:#665549;line-height:1.65;margin-top:8px}
+.faculty details {border-top:1px solid #ece2d7;padding-top:14px;margin-top:18px}
+
 .store-wrap {
   max-width:1536px;
   margin:auto;

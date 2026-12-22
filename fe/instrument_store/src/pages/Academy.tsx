@@ -1,7 +1,7 @@
 import { downloadCalendar, inVietnam, lessonTime, weekDays } from '../services/calendar';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { academy, dayLabel, type Course, type Enrollment, type Lesson, type Plan } from '../services/academy';
+import { academy, dayLabel, type Course, type Enrollment, type Lesson, type Teacher, type Room, type Plan } from '../services/academy';
 import { isAuthenticated } from '../services/auth';
 import { StoreIcon } from '../components/StoreIcon';
 import './Academy.css';
@@ -48,7 +48,7 @@ export function Courses() {
   const navigate = useNavigate();
   return <div className="academy">
     <div className="ac-heading">
-      <div><small>Melody House · Lớp cá nhân</small><h1>Khóa học nhạc cụ</h1></div>
+      <div><small>Duy Nguyễn · Lớp cá nhân</small><h1>Khóa học nhạc cụ</h1></div>
       <Link to="/schedule"><StoreIcon name="calendar" /> Lịch học của tôi</Link>
     </div>
     <p>Chọn nhạc cụ và gửi khung giờ bạn có thể học. Cửa hàng sẽ xếp lịch và cập nhật trong mục Lịch học.</p>
@@ -109,7 +109,7 @@ function useClock() {
   return now;
 }
 
-function Availability({entry,course,refresh}:{entry:Enrollment;course?:string;refresh:()=>void}) {
+function Availability({entry,course,refresh,admin=false}:{admin?:boolean;entry:Enrollment;course?:string;refresh:()=>void}) {
   const [editing,setEditing] = useState(false);
   const [saved,setSaved] = useState(false);
   const {busy,run,warning} = useAction();
@@ -121,7 +121,7 @@ function Availability({entry,course,refresh}:{entry:Enrollment;course?:string;re
     event.preventDefault();
     const availability = new FormData(event.currentTarget).get('availability');
     run(async ()=>{
-      await academy('/academy/enrollments/'+entry.id+'/availability','PUT',{
+      await academy((admin?'/admin':'')+'/academy/enrollments/'+entry.id+'/availability','PUT',{
         availability, previous:entry.availability
       });
       setEditing(false);
@@ -354,7 +354,7 @@ export function MySchedule() {
   const {data,refresh,status} = useData<Plan>('/academy/me');
   const now = useClock();
   return <div className="academy">
-    <div className="ac-heading"><div><small>Melody House</small><h1>Lịch học của tôi</h1></div>
+    <div className="ac-heading"><div><small>Duy Nguyễn</small><h1>Lịch học của tôi</h1></div>
       <Link to="/courses">Xem khóa học <StoreIcon name="arrow" size={18}/></Link></div>
     {status}
     {data && <>
@@ -372,9 +372,77 @@ export function MySchedule() {
   </div>;
 }
 
+type DirectoryEditor = {type:'teacher'; teacher?:Teacher} | {type:'room'; room?:Room} | {type:'register'};
+
+function DirectoryForm({editor,plan,close,saved}:{
+  editor:DirectoryEditor; plan:Plan; close:()=>void; saved:()=>void
+}) {
+  const {busy,run,warning} = useAction();
+  const teacher = editor.type==='teacher' ? editor.teacher : undefined;
+  const room = editor.type==='room' ? editor.room : undefined;
+  const [active,setActive] = useState(teacher?.active ?? room?.active ?? true);
+  const [published,setPublished] = useState(teacher?.published ?? false);
+  function submit(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const name = fields.get('name');
+    run(async()=>{
+      if (editor.type==='teacher') {
+        await academy('/admin/academy/teachers'+(teacher?'/'+teacher.id:''),teacher?'PUT':'POST',{
+          name,active,published,specialty:fields.get('specialty'),photo:fields.get('photo'),
+          experience:Number(fields.get('experience')),credentials:fields.get('credentials'),bio:fields.get('bio')
+        });
+      } else if (editor.type==='room') {
+        await academy('/admin/academy/rooms'+(room?'/'+room.id:''),room?'PUT':'POST',{
+          name,active,capacity:Number(fields.get('capacity'))
+        });
+      } else {
+        await academy('/admin/academy/enrollments','POST',Object.fromEntries(fields));
+      }
+      saved();
+    });
+  }
+  return <form className="ac-editor" onSubmit={submit}>
+    {editor.type==='register' ? <>
+      <h2>Đăng ký khóa học cho học viên</h2>
+      <label>Email tài khoản học viên<input type="email" name="email" required maxLength={254}/></label>
+      <label>Khóa học<select name="courseId" required defaultValue="">
+        <option value="" disabled>Chọn khóa đang mở</option>
+        {plan.courses.filter(c=>c.accepting).map(c=><option key={c.id} value={c.id}>{c.title}</option>)}
+      </select></label>
+      <label>Giờ rảnh học viên đề xuất<textarea required maxLength={400} name="availability"/></label>
+    </> : <>
+      {editor.type==='teacher' ? <>
+        <h2>{teacher?'Sửa hồ sơ giáo viên':'Thêm giáo viên'}</h2>
+        <div className="ac-fields">
+          <label>Họ tên hiển thị<input name="name" required maxLength={100} defaultValue={teacher?.name}/></label>
+          <label>Chuyên môn<input name="specialty" required={published} maxLength={160} placeholder="Guitar, Piano…" defaultValue={teacher?.specialty}/></label>
+          <label>Số năm kinh nghiệm<input name="experience" type="number" required min="0" max="100" defaultValue={teacher?.experience ?? 0}/></label>
+          <label>Đường dẫn ảnh đại diện<input type="url" name="photo" maxLength={1000} placeholder="https://…" defaultValue={teacher?.photo}/></label>
+        </div>
+        <label>Bằng cấp và thành tích<textarea name="credentials" maxLength={500} defaultValue={teacher?.credentials}/></label>
+        <label>Giới thiệu<textarea name="bio" maxLength={1200} defaultValue={teacher?.bio}/></label>
+        <label><input type="checkbox" checked={published} disabled={!active} onChange={e=>setPublished(e.target.checked)}/> Hiển thị hồ sơ trên trang chủ</label>
+      </> : <>
+        <h2>{room?'Sửa phòng học':'Thêm phòng học'}</h2>
+        <label>Tên phòng<input name="name" required maxLength={100} defaultValue={room?.name}/></label>
+        <label>Sức chứa (người)<input type="number" name="capacity" required min="1" defaultValue={room?.capacity ?? ''}/></label>
+      </>}
+      <label><input type="checkbox" checked={active} onChange={e=>{
+        setActive(e.target.checked);
+        if (!e.target.checked) setPublished(false);
+      }}/> {editor.type==='teacher'?'Đang giảng dạy':'Đang sử dụng'}</label>
+      {!active && <p>Không thể xếp lịch mới. Các buổi đã xếp vẫn giữ nguyên, hãy kiểm tra lại lịch sắp tới.</p>}
+    </>}
+    {warning}
+    <button className="ac-primary" disabled={busy}>Lưu thay đổi</button>
+    <button type="button" disabled={busy} onClick={close}>Quay lại</button>
+  </form>;
+}
+
 type Editor = {type:'course'; course?:Course} | {type:'lesson'; entry:Enrollment; lesson?:Lesson};
 
-function EditorForm({editor,close,saved}:{editor:Editor;close:()=>void;saved:()=>void}) {
+function EditorForm({editor,close,saved,plan}:{plan:Plan;editor:Editor;close:()=>void;saved:()=>void}) {
   const {busy,run,warning} = useAction();
   const course = editor.type==='course' ? editor.course : undefined;
   const lesson = editor.type==='lesson' ? editor.lesson : undefined;
@@ -390,7 +458,7 @@ function EditorForm({editor,close,saved}:{editor:Editor;close:()=>void;saved:()=
       } else {
         await academy('/admin/academy/lessons'+(lesson ? '/'+lesson.id : ''),lesson?'PUT':'POST',{
           enrollmentId:editor.entry.id,start:fields.get('start'),minutes:Number(fields.get('minutes')),
-          weeks:lesson ? 1 : Number(fields.get('weeks')),teacher:fields.get('teacher'),room:fields.get('room')
+          weeks:lesson ? 1 : Number(fields.get('weeks')),teacherId:Number(fields.get('teacherId')),roomId:Number(fields.get('roomId'))
         });
       }
       saved();
@@ -406,11 +474,19 @@ function EditorForm({editor,close,saved}:{editor:Editor;close:()=>void;saved:()=
       <h2>{lesson?'Đổi lịch buổi học':'Xếp lịch học'}</h2>
       <b>{student(editor.entry)}</b>
       <p>Giờ rảnh · {editor.entry.availability}</p>
+      {(!plan.teachers.some(t=>t.active) || !plan.rooms.some(r=>r.active)) &&
+        <p role="alert">Hãy thêm giáo viên và phòng đang hoạt động ở mục Giáo viên và Phòng học trước khi xếp lịch.</p>}
       <div className="ac-fields">
         <label>Bắt đầu (giờ Việt Nam)<input autoFocus type="datetime-local" name="start" required defaultValue={lesson?.start.slice(0,16)}/></label>
         <label>Thời lượng (phút)<input type="number" name="minutes" min="15" max="240" required defaultValue={duration}/></label>
-        <label>Giáo viên<input name="teacher" required maxLength={100} defaultValue={lesson?.teacher}/></label>
-        <label>Phòng học<input name="room" required maxLength={100} defaultValue={lesson?.room}/></label>
+        <label>Giáo viên<select required name="teacherId" defaultValue={plan.teachers.find(t=>t.active && t.id===lesson?.teacherId)?.id ?? ''}>
+          <option value="" disabled>Chọn giáo viên</option>
+          {plan.teachers.filter(t=>t.active).map(t=><option key={t.id} value={t.id}>{t.name} {t.specialty && '· '+t.specialty}</option>)}
+        </select></label>
+        <label>Phòng học<select required name="roomId" defaultValue={plan.rooms.find(r=>r.active && r.id===lesson?.roomId)?.id ?? ''}>
+          <option value="" disabled>Chọn phòng</option>
+          {plan.rooms.filter(r=>r.active).map(r=><option key={r.id} value={r.id}>{r.name} {r.capacity && '· '+r.capacity+' người'}</option>)}
+        </select></label>
         {!lesson && <label>Số buổi, mỗi tuần một buổi<input type="number" name="weeks" min="1" max="52" required defaultValue="1"/></label>}
       </div>
     </>}
@@ -423,7 +499,7 @@ function EditorForm({editor,close,saved}:{editor:Editor;close:()=>void;saved:()=
 export function AcademyAdmin() {
   const {data:plan,status,refresh} = useData<Plan>('/admin/academy');
   const [tab,setTab] = useState('Học viên');
-  const [editor,setEditor] = useState<Editor>();
+  const [editor,setEditor] = useState<Editor|DirectoryEditor>();
   const [search,setSearch] = useState('');
   const [notice,setNotice] = useState('');
   const {busy,run,warning} = useAction();
@@ -443,10 +519,12 @@ export function AcademyAdmin() {
     {status}
     {editor ? <>
       {editor.type==='lesson' && <h3>{title(plan,editor.entry)}</h3>}
-      <EditorForm editor={editor} close={()=>setEditor(undefined)} saved={saved}/>
+      {editor.type==='lesson' || editor.type==='course'
+        ? <EditorForm editor={editor} plan={plan} close={()=>setEditor(undefined)} saved={saved}/>
+        : <DirectoryForm editor={editor} plan={plan} close={()=>setEditor(undefined)} saved={saved}/>}
     </> : <>
       <div className="ac-line">
-        <div className="ac-tabs">{['Học viên','Lịch học','Đổi lịch','Khóa học'].map(t=>
+        <div className="ac-tabs">{['Học viên','Lịch học','Đổi lịch','Khóa học','Giáo viên','Phòng học'].map(t=>
           <button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setSearch('');setNotice('');}}>{t}
             {t==='Đổi lịch' && ' ('+(plan.changes ?? []).filter(c=>changeStatus(c,now)==='PENDING').length+')'}
           </button>)}</div>
@@ -454,7 +532,7 @@ export function AcademyAdmin() {
       </div>
       {notice && <p role="status">{notice}</p>}{warning}
       {tab!=='Khóa học' && <input type="search" aria-label="Tìm kiếm" className="ac-search" value={search}
-        onChange={e=>setSearch(e.target.value)} placeholder={tab==='Học viên'?'Tên, email hoặc khóa học':'Học viên, khóa, giáo viên hoặc phòng'}/>}
+        onChange={e=>setSearch(e.target.value)} placeholder={tab==='Giáo viên'?'Tên hoặc chuyên môn':tab==='Phòng học'?'Tên phòng':tab==='Học viên'?'Tên, email hoặc khóa học':'Học viên, khóa, giáo viên hoặc phòng'}/>}
       {tab==='Khóa học' && <>
         <button className="ac-primary" onClick={()=>setEditor({type:'course'})}>+ Thêm khóa học</button>
         {plan.courses.map(course=><div className="ac-row" key={course.id}>
@@ -463,11 +541,31 @@ export function AcademyAdmin() {
           <button onClick={()=>setEditor({type:'course',course})}>Chỉnh sửa</button>
         </div>)}
       </>}
+      {tab==='Giáo viên' && <>
+        <button className="ac-primary" onClick={()=>setEditor({type:'teacher'})}>+ Thêm giáo viên</button>
+        {plan.teachers.filter(t=>(t.name+' '+t.specialty).toLowerCase().includes(filter)).map(teacher=>
+          <div className="ac-row" key={teacher.id}>
+            <div className="ac-grow"><b>{teacher.name}</b><p>{teacher.specialty || 'Chưa cập nhật chuyên môn'}</p></div>
+            <strong>{!teacher.active?'Ngừng dạy':teacher.published?'Hiện trên trang chủ':'Đang dạy · Ẩn hồ sơ'}</strong>
+            <button onClick={()=>setEditor({type:'teacher',teacher})}>Sửa hồ sơ</button>
+          </div>)}
+      </>}
+      {tab==='Phòng học' && <>
+        <button className="ac-primary" onClick={()=>setEditor({type:'room'})}>+ Thêm phòng</button>
+        {plan.rooms.filter(r=>r.name.toLowerCase().includes(filter)).map(room=>
+          <div className="ac-row" key={room.id}>
+            <div className="ac-grow"><b>{room.name}</b><p>{room.capacity?room.capacity+' người':'Chưa cập nhật sức chứa'}</p></div>
+            <strong>{room.active?'Đang sử dụng':'Tạm ngừng'}</strong>
+            <button onClick={()=>setEditor({type:'room',room})}>Chỉnh sửa</button>
+          </div>)}
+      </>}
       {tab==='Học viên' && <>
+        <button className="ac-primary" onClick={()=>setEditor({type:'register'})}>+ Đăng ký hộ học viên</button>
         {!entries.length && <p className="ac-empty">Chưa có đăng ký phù hợp.</p>}
         {entries.map(entry=><div key={entry.id} className="ac-row">
           <div className="ac-grow"><strong>{title(plan,entry)} · {upcoming.has(entry.id)?'Đã có lịch':'Chờ xếp lịch'}</strong>
             <div>{student(entry)}</div><p>Giờ rảnh · {entry.availability}</p></div>
+          <Availability admin entry={entry} course={title(plan,entry)} refresh={refresh}/>
           <button onClick={()=>setEditor({type:'lesson',entry})}>Xếp lịch</button>
         </div>)}
       </>}

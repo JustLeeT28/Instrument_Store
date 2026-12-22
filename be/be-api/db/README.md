@@ -1,6 +1,16 @@
 # Nâng cấp database InstrumentStore
 
-Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V9.
+Flyway quản lý thay đổi schema. Hibernate chỉ kiểm tra bằng `validate`. Không sửa migration đã triển khai. Thay đổi tiếp theo dùng V10.
+
+## Hồ sơ giáo viên và phòng học (V9 và V9.1)
+
+Từ V8.1, sao lưu và thử phục hồi trước khi nâng cấp. Tạm dừng ghi lịch, chạy cả hai vị trí Flyway trong cùng giao dịch (group=true) bằng tài khoản chủ bảng rồi triển khai backend và frontend cùng phiên bản. Backend cũ chưa gửi teacher_id và room_id bắt buộc nên không dùng để tạo buổi sau V9.
+
+V9 gom tên cũ không phân biệt hoa thường, gắn mã giáo viên và phòng vào từng buổi. Kiểm tra số buổi trước và sau khi nâng cấp. Nếu trước đây có nhiều người cùng tên, admin cần tạo tên hiển thị phân biệt và phân công lại các buổi tương lai. Phòng nhập từ lịch cũ chưa có sức chứa. Sức chứa chỉ để tham khảo, mỗi phòng vẫn chỉ có một buổi tại một thời điểm.
+
+V9.1 bật RLS và thu hồi quyền trực tiếp của PUBLIC, anon và authenticated. Hồ sơ nhập từ lịch luôn ẩn trên trang chủ. Admin bổ sung chuyên môn và chọn hiển thị trong mục Giáo viên. GET /teachers chỉ trả hồ sơ đang dạy đã công khai. Không cần tài khoản giáo viên.
+
+Ngừng sử dụng phòng hoặc ngừng dạy giữ nguyên các buổi cũ. Trước khi đổi giờ hoặc duyệt yêu cầu liên quan, admin cần chọn lại nguồn lực đang hoạt động hoặc kích hoạt lại hồ sơ. Học viên chỉ cập nhật giờ rảnh và gửi yêu cầu đổi lịch. Chỉ admin quyết định thời khóa biểu.
 
 ## Yêu cầu đổi lịch học (V8 và V8.1)
 

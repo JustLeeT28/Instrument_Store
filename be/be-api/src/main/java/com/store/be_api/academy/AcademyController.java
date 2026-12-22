@@ -14,7 +14,34 @@ public class AcademyController {
 
     public record CourseInput(String title, String description, boolean accepting) {}
     public record Registration(UUID courseId, String availability) {}
-    public record Slot(UUID enrollmentId, LocalDateTime start, int minutes, String teacher, String room, int weeks) {}
+    public record Slot(UUID enrollmentId, LocalDateTime start, int minutes, long teacherId, long roomId, int weeks) {}
+    public record TeacherInput(String name, String specialty, int experience, String photo,
+                               String credentials, String bio, boolean active, boolean published) {}
+    public record RoomInput(String name, int capacity, boolean active) {}
+    public record AdminRegistration(String email, UUID courseId, String availability) {}
+
+    @GetMapping("/teachers")
+    public List<AcademyService.Teacher> teachers() { return service.teachers(true); }
+
+    @PostMapping("/admin/academy/teachers")
+    public void createTeacher(@RequestBody TeacherInput input) { service.saveTeacher(null, input); }
+
+    @PutMapping("/admin/academy/teachers/{id}")
+    public void editTeacher(@PathVariable long id, @RequestBody TeacherInput input) { service.saveTeacher(id, input); }
+
+    @PostMapping("/admin/academy/rooms")
+    public void createRoom(@RequestBody RoomInput input) { service.saveRoom(null, input); }
+
+    @PutMapping("/admin/academy/rooms/{id}")
+    public void editRoom(@PathVariable long id, @RequestBody RoomInput input) { service.saveRoom(id, input); }
+
+    @PostMapping("/admin/academy/enrollments")
+    public void register(@RequestBody AdminRegistration input) { service.register(input); }
+
+    @PutMapping("/admin/academy/enrollments/{id}/availability")
+    public void availability(@PathVariable UUID id, @RequestBody Availability input) {
+        service.updateAvailability(null, id, input);
+    }
 
     @GetMapping("/courses")
     public List<AcademyService.Course> catalog() { return service.courses(true); }

@@ -202,7 +202,7 @@ export const RegisterPage = () => {
         <section className="flex items-center justify-center bg-white px-6 py-16 sm:px-12 lg:px-16">
           <div className="w-full max-w-md text-left">
             <div className="mb-12">
-              <p className="text-xs font-semibold uppercase tracking-[0.4em] text-amber-600">Melody House</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.4em] text-amber-600">Duy Nguyễn</p>
               <h2 className="mt-4 text-3xl font-semibold text-slate-900">Đăng ký tài khoản</h2>
               <p className="mt-3 text-sm text-slate-500">
                 Tham gia cộng đồng những người yêu âm nhạc đích thực.
@@ -390,7 +390,7 @@ export const RegisterPage = () => {
           <img
             className="absolute inset-0 h-full w-full object-cover"
             src="https://lh3.googleusercontent.com/aida-public/AB6AXuDW7_Qq28DwFlWqvWIc2eRQDPWJKXBlQjELo5Y1KjrWUIYiHygoYwswqW4YpHvjDow9oeruKeI7uj3RljZf7qrNL9mUmG5wgg8vppI0HWXy-CF20CGDSJTGoEoHTNEj-NT6A8f9QQ1fZRTEcDNxEyn7wZkX7GE6T7EPyxIVNyrVMuGyVMj5__XV71Bq1Xu24o_KLOfC_zDFhxXBvFIfH1hBtdgPmu2AnXhURBe72z6R1eMg-vWGKsZdSmq6qWq7oeLX_RH_1ts5NkmT"
-            alt="Xưởng nhạc cụ thủ công của Melody House"
+            alt="Xưởng nhạc cụ thủ công của Duy Nguyễn"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent"></div>
           <div className="absolute bottom-16 left-16 max-w-md text-white">

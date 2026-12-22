@@ -37,10 +37,10 @@ function fold(line:string) {
 export function calendarFile(plan:Plan, lessons:Lesson[], now:number) {
   const titles = new Map(plan.courses.map(c=>[c.id,c.title]));
   const courses = new Map(plan.enrollments.map(e=>[e.id,titles.get(e.courseId)]));
-  const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Melody House//Lessons//VI','CALSCALE:GREGORIAN'];
+  const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Duy Nguyễn//Lessons//VI','CALSCALE:GREGORIAN'];
   for (const lesson of lessons) {
     if (lesson.cancelled || lessonTime(lesson.end) <= now) continue;
-    lines.push('BEGIN:VEVENT','UID:'+lesson.id+'@melody-house','DTSTAMP:'+stamp(now),
+    lines.push('BEGIN:VEVENT','UID:'+lesson.id+'@duy-nguyen','DTSTAMP:'+stamp(now),
       'DTSTART:'+stamp(lessonTime(lesson.start)),'DTEND:'+stamp(lessonTime(lesson.end)),
       'SUMMARY:'+escapeText('Học '+(courses.get(lesson.enrollmentId) ?? 'nhạc cụ')),
       'DESCRIPTION:'+escapeText('Giáo viên '+lesson.teacher),
@@ -54,7 +54,7 @@ export function downloadCalendar(plan:Plan, lessons:Lesson[]) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'melody-house.ics';
+  link.download = 'duy-nguyen.ics';
   document.body.append(link);
   link.click();
   link.remove();

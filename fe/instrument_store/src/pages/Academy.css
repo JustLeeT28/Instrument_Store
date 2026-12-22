@@ -38,10 +38,10 @@
 .ac-content,.ac-editor {padding:clamp(16px,2vw,28px)}
 .ac-content p {margin:12px 0 22px;min-height:4.8em}
 .academy label {display:block;font-size:14px;font-weight:650;margin:14px 0;min-width:0}
-.academy input:not([type=checkbox]),.academy textarea {
+.academy input:not([type=checkbox]),.academy select,.academy textarea {
   color:#34261d;background:white;min-width:0;max-width:100%;font-size:16px;font-weight:400;border:1px solid #d9cec1;border-radius:10px;padding:10px 12px;
 }
-.academy label input:not([type=checkbox]),.ac-search,.academy textarea {width:100%;display:block;margin-top:6px}
+.academy label input:not([type=checkbox]),.ac-search,.academy select,.academy textarea {width:100%;display:block;margin-top:6px}
 .academy textarea {min-height:105px}
 .academy input[type=checkbox] {color:#914121}
 .academy [role=alert] {color:#ae2916;margin:12px 0}

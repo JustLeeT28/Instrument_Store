@@ -21,10 +21,91 @@ public class AcademyService {
     public record Course(UUID id, String title, String description, boolean accepting) {}
     public record Enrollment(UUID id, UUID courseId, String availability, String name, String email) {}
     public record Lesson(UUID id, UUID enrollmentId, LocalDateTime start, LocalDateTime end,
-                         String teacher, String room, boolean cancelled) {}
+                         long teacherId, long roomId, String teacher, String room, boolean cancelled) {}
     public record Change(UUID id, UUID lessonId, LocalDateTime original, LocalDateTime proposed,
                          String reason, String status, String response) {}
-    public record Plan(List<Course> courses, List<Enrollment> enrollments, List<Lesson> lessons, List<Change> changes) {}
+    public record Plan(List<Course> courses, List<Enrollment> enrollments, List<Lesson> lessons, List<Change> changes,
+                       List<Teacher> teachers, List<Room> rooms) {}
+
+    public record Teacher(long id, String name, String specialty, int experience, String photo,
+                          String credentials, String bio, boolean active, boolean published) {}
+    public record Room(long id, String name, Integer capacity, boolean active) {}
+
+    List<Teacher> teachers(boolean publicOnly) {
+        String filter = publicOnly ? " WHERE active AND published" : "";
+        return db.query("SELECT * FROM music_teachers" + filter + " ORDER BY name,id",
+                (r,i) -> new Teacher(r.getLong("id"), r.getString("name"), r.getString("specialty"),
+                        r.getInt("experience"), r.getString("photo"), r.getString("credentials"),
+                        r.getString("bio"), r.getBoolean("active"), r.getBoolean("published")));
+    }
+
+    private List<Room> rooms() {
+        return db.query("SELECT * FROM music_rooms ORDER BY name,id",
+                (r,i) -> new Room(r.getLong("id"), r.getString("name"),
+                        r.getObject("capacity",Integer.class), r.getBoolean("active")));
+    }
+
+    private String optional(String value, int max) {
+        return value == null || value.isBlank() ? "" : text(value, max);
+    }
+
+    @Transactional
+    public void saveTeacher(Long id, TeacherInput input) {
+        String name = text(input.name(),100);
+        String specialty = input.published() ? text(input.specialty(),160) : optional(input.specialty(),160);
+        String photo = optional(input.photo(),1000);
+        if (!photo.isEmpty()) {
+            try {
+                var uri = java.net.URI.create(photo);
+                if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost()==null || uri.getUserInfo()!=null)
+                    throw new IllegalArgumentException();
+            } catch (IllegalArgumentException invalid) {
+                throw new ResponseStatusException(BAD_REQUEST,"Hãy nhập đường dẫn ảnh HTTPS hợp lệ.");
+            }
+        }
+        if (input.experience()<0 || input.experience()>100 || (input.published() && !input.active()))
+            throw new ResponseStatusException(BAD_REQUEST,"Kiểm tra kinh nghiệm và trạng thái giảng dạy.");
+        lock();
+        if (db.queryForObject("SELECT count(*) FROM music_teachers WHERE lower(name)=lower(?) AND id<>?",
+                Integer.class,name,id==null ? 0L : id)>0)
+            throw new ResponseStatusException(CONFLICT,"Tên giáo viên đã tồn tại. Hãy thêm tên phân biệt.");
+        String credentials = optional(input.credentials(),500);
+        String bio = optional(input.bio(),1200);
+        if (id == null) {
+            db.update("""
+                    INSERT INTO music_teachers(name,specialty,experience,photo,credentials,bio,active,published)
+                    VALUES(?,?,?,?,?,?,?,?)
+                    """,name,specialty,input.experience(),photo,credentials,bio,input.active(),input.published());
+        } else if (db.update("""
+                UPDATE music_teachers SET name=?,specialty=?,experience=?,photo=?,credentials=?,bio=?,active=?,published=?
+                WHERE id=?
+                """,name,specialty,input.experience(),photo,credentials,bio,input.active(),input.published(),id)==0)
+            throw new ResponseStatusException(NOT_FOUND,"Không tìm thấy giáo viên.");
+    }
+
+    @Transactional
+    public void saveRoom(Long id, RoomInput input) {
+        String name = text(input.name(),100);
+        if (input.capacity()<1) throw new ResponseStatusException(BAD_REQUEST,"Sức chứa phải từ 1 người.");
+        lock();
+        if (db.queryForObject("SELECT count(*) FROM music_rooms WHERE lower(name)=lower(?) AND id<>?",
+                Integer.class,name,id==null ? 0L : id)>0)
+            throw new ResponseStatusException(CONFLICT,"Tên phòng đã tồn tại.");
+        if (id == null) {
+            db.update("INSERT INTO music_rooms(name,capacity,active) VALUES(?,?,?)",name,input.capacity(),input.active());
+        } else if (db.update("UPDATE music_rooms SET name=?,capacity=?,active=? WHERE id=?",
+                name,input.capacity(),input.active(),id)==0)
+            throw new ResponseStatusException(NOT_FOUND,"Không tìm thấy phòng.");
+    }
+
+    @Transactional
+    public void register(AdminRegistration input) {
+        var matches = users.findTop2ByEmailIgnoreCase(text(input.email(),254));
+        if (matches.size()!=1 || matches.get(0).getRole()==com.store.be_api.user.UserRole.ADMIN)
+            throw new ResponseStatusException(BAD_REQUEST,"Kiểm tra email tài khoản học viên.");
+        enroll(matches.get(0).getId(),new Registration(input.courseId(),input.availability()));
+    }
+
 
     UUID student(String email) {
         return users.findByEmail(email).orElseThrow(() -> new ResponseStatusException(UNAUTHORIZED)).getId();
@@ -48,11 +129,14 @@ public class AcademyService {
                         r.getString("availability"), admin ? r.getString("full_name") : null,
                         admin ? r.getString("email") : null), params);
         var lessons = db.query("""
-                SELECT l.* FROM music_lessons l JOIN music_enrollments e ON l.enrollment_id=e.id
+                SELECT l.*, t.name AS teacher_name, r.name AS room_name
+                FROM music_lessons l JOIN music_enrollments e ON l.enrollment_id=e.id
+                JOIN music_teachers t ON t.id=l.teacher_id JOIN music_rooms r ON r.id=l.room_id
                 """ + filter + " ORDER BY l.starts_at, l.id",
                 (r,i) -> new Lesson(r.getObject("id", UUID.class), r.getObject("enrollment_id", UUID.class),
                         r.getObject("starts_at", LocalDateTime.class), r.getObject("ends_at", LocalDateTime.class),
-                        r.getString("teacher"), r.getString("room"), r.getBoolean("cancelled")), params);
+                        r.getLong("teacher_id"), r.getLong("room_id"),
+                        r.getString("teacher_name"), r.getString("room_name"), r.getBoolean("cancelled")), params);
         var now = LocalDateTime.now(VN);
         var changes = db.query("""
                 SELECT c.* FROM music_lesson_changes c JOIN music_lessons l ON c.lesson_id=l.id
@@ -65,7 +149,8 @@ public class AcademyService {
             return new Change(r.getObject("id", UUID.class), r.getObject("lesson_id", UUID.class),
                     original, proposed, r.getString("reason"), status, r.getString("response"));
         }, params);
-        return new Plan(courses(false), enrollments, lessons, changes);
+        return new Plan(courses(false), enrollments, lessons, changes,
+                admin ? teachers(false) : List.of(), admin ? rooms() : List.of());
     }
 
     private String text(String value, int max) {
@@ -111,6 +196,11 @@ public class AcademyService {
     @Transactional
     public void updateAvailability(UUID studentId, UUID enrollmentId, Availability input) {
         String value = text(input.availability(), 400);
+        if (studentId == null) {
+            var owners = db.queryForList("SELECT student_id FROM music_enrollments WHERE id=?", UUID.class, enrollmentId);
+            if (owners.isEmpty()) throw new ResponseStatusException(NOT_FOUND,"Không tìm thấy đăng ký.");
+            studentId = owners.get(0);
+        }
         if (db.update("""
                 UPDATE music_enrollments SET availability=?
                 WHERE id=? AND student_id=? AND availability=?
@@ -174,7 +264,7 @@ public class AcademyService {
                     new Slot(r.getObject("enrollment_id",UUID.class),r.getObject("proposed_start",LocalDateTime.class),
                         (int)Duration.between(r.getObject("starts_at",LocalDateTime.class),
                                 r.getObject("ends_at",LocalDateTime.class)).toMinutes(),
-                        r.getString("teacher"),r.getString("room"),1)), id,now,now);
+                        r.getLong("teacher_id"),r.getLong("room_id"),1)), id,now,now);
         if (slots.isEmpty()) throw stale();
         db.update("""
                 UPDATE music_lesson_changes SET status=?,response=?,reviewed_by=?,resolved_at=CURRENT_TIMESTAMP
@@ -194,8 +284,6 @@ public class AcademyService {
 
     @Transactional
     public void schedule(UUID id, Slot slot) {
-        String teacher = text(slot.teacher(), 100);
-        String room = text(slot.room(), 100);
         if (slot.start() == null || slot.start().getSecond() != 0 || slot.start().getNano() != 0
                 || slot.minutes() < 15 || slot.minutes() > 240 || slot.weeks() < 1 || slot.weeks() > 52
                 || (id != null && slot.weeks() != 1))
@@ -206,27 +294,33 @@ public class AcademyService {
             throw new ResponseStatusException(BAD_REQUEST, "Chọn thời điểm học trong tương lai.");
         var students = db.queryForList("SELECT student_id FROM music_enrollments WHERE id=?", UUID.class, slot.enrollmentId());
         if (students.isEmpty()) throw new ResponseStatusException(NOT_FOUND, "Không tìm thấy đăng ký.");
+        var teachers = db.queryForList("SELECT name FROM music_teachers WHERE id=? AND active",String.class,slot.teacherId());
+        var rooms = db.queryForList("SELECT name FROM music_rooms WHERE id=? AND active",String.class,slot.roomId());
+        if (teachers.isEmpty() || rooms.isEmpty())
+            throw new ResponseStatusException(CONFLICT,"Chọn giáo viên và phòng học đang hoạt động.");
         for (int week = 0; week < slot.weeks(); week++) {
             var start = slot.start().plusWeeks(week);
             var end = start.plusMinutes(slot.minutes());
             UUID key = id == null ? UUID.randomUUID() : id;
             var conflict = db.queryForList("""
                     SELECT CASE WHEN e.student_id=? THEN 'học viên'
-                                WHEN lower(l.teacher)=lower(?) THEN 'giáo viên' ELSE 'phòng học' END
+                                WHEN l.teacher_id=? THEN 'giáo viên' ELSE 'phòng học' END
                     FROM music_lessons l JOIN music_enrollments e ON e.id=l.enrollment_id
                     WHERE NOT l.cancelled AND l.id<>? AND l.starts_at<? AND l.ends_at>?
-                    AND (e.student_id=? OR lower(l.teacher)=lower(?) OR lower(l.room)=lower(?))
-                    """, String.class, students.get(0), teacher, key, end, start, students.get(0), teacher, room);
+                    AND (e.student_id=? OR l.teacher_id=? OR l.room_id=?)
+                    """, String.class, students.get(0), slot.teacherId(), key, end, start, students.get(0), slot.teacherId(), slot.roomId());
             if (!conflict.isEmpty()) throw new ResponseStatusException(CONFLICT,
                     "Trùng lịch " + conflict.get(0) + " lúc " + start.format(DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"))
                     + ". Chưa lưu thay đổi nào.");
             if (id == null) {
-                db.update("INSERT INTO music_lessons(id,enrollment_id,teacher,room,starts_at,ends_at) VALUES(?,?,?,?,?,?)",
-                        key, slot.enrollmentId(), teacher, room, start, end);
+                db.update("""
+                        INSERT INTO music_lessons(id,enrollment_id,teacher_id,room_id,teacher,room,starts_at,ends_at)
+                        VALUES(?,?,?,?,?,?,?,?)
+                        """,key,slot.enrollmentId(),slot.teacherId(),slot.roomId(),teachers.get(0),rooms.get(0),start,end);
             } else if (db.update("""
-                    UPDATE music_lessons SET teacher=?,room=?,starts_at=?,ends_at=?
+                    UPDATE music_lessons SET teacher_id=?,room_id=?,teacher=?,room=?,starts_at=?,ends_at=?
                     WHERE id=? AND enrollment_id=? AND NOT cancelled AND starts_at>?
-                    """, teacher, room, start, end, id, slot.enrollmentId(), now) == 0) throw immutable();
+                    """, slot.teacherId(),slot.roomId(),teachers.get(0),rooms.get(0),start,end,id,slot.enrollmentId(),now) == 0) throw immutable();
             if (id != null) supersede(id);
         }
     }

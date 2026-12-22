@@ -464,7 +464,7 @@ export function ProductManagement() {
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-4">
                         <img
-                          src={product.image || '/favicon.svg'}
+                          src={product.image || '/duy-nguyen.png'}
                           alt={product.name}
                           className="h-16 w-16 shrink-0 rounded-lg border border-slate-100 bg-slate-50 object-contain p-1"
                         />

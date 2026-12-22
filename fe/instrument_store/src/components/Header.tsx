@@ -9,12 +9,8 @@ import './Header.css';
 
 function Brand() {
   return (
-    <Link to="/" className="mh-brand" aria-label="Melody House – Trang chủ">
-      <svg viewBox="0 0 40 40" width="38" height="38" fill="none" aria-hidden="true">
-        <path d="M3 17v8m6-15v20m6-26v32m6-23v14m6-20v25m6-18v12m5-8v4"
-          stroke="currentColor" strokeWidth="3.6" strokeLinecap="round" />
-      </svg>
-      <span>Melody House</span>
+    <Link to="/" className="mh-brand" aria-label="Duy Nguyễn – Trang chủ">
+      <span>Duy <em>Nguyễn</em></span>
     </Link>
   );
 }
@@ -86,7 +82,9 @@ export function Header() {
   const drawer = useRef<HTMLDialogElement>(null);
   const header = useRef<HTMLElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
-  const query = new URLSearchParams(location.search).get('search') ?? '';
+  const params = new URLSearchParams(location.search);
+  const query = params.get('search') ?? '';
+  const selectedCategory = location.pathname === '/products' ? params.get('category') : null;
   const close = () => { trigger.current = null; setPanel(null); drawer.current?.close(); };
 
   useEffect(() => {
@@ -131,7 +129,10 @@ export function Header() {
   };
   const privatePath = (path: string) => signedIn ? path : '/login';
   const catalogue = categories.map(category => (
-    <Link key={category.id} to={'/products?category=' + encodeURIComponent(category.name)}>{category.name}</Link>
+    <Link key={category.id} to={'/products?category=' + encodeURIComponent(category.name)}
+      aria-current={selectedCategory === category.name ? 'page' : undefined}>
+      {category.name}
+    </Link>
   ));
   const account = signedIn ? <>
     <Link to="/profile"><StoreIcon name="user" />Tài khoản</Link>
@@ -190,15 +191,15 @@ export function Header() {
           <Search initial={query} />
           <nav className="mh-list" aria-label="Điều hướng di động">
             <NavLink to="/" end><StoreIcon name="home" />Trang chủ</NavLink>
-            <details>
+            <details open={location.pathname.startsWith('/product') || undefined}>
               <summary><StoreIcon name="grid" />Sản phẩm<StoreIcon name="down" size={18} /></summary>
               <Link to="/products">Tất cả sản phẩm</Link>{catalogue}
             </details>
             <NavLink to="/courses"><StoreIcon name="music" />Khóa học</NavLink>
             <NavLink to="/schedule"><StoreIcon name="calendar" />Lịch học</NavLink>
-            <Link to={privatePath('/orders')}><StoreIcon name="orders" />Đơn hàng</Link>
-            <Link to={privatePath('/favorite')}><StoreIcon name="heart" />Yêu thích</Link>
-            <Link to={privatePath('/cart')}><StoreIcon name="bag" />Giỏ hàng {count > 0 && '(' + count + ')'}</Link>
+            <hr /><Link to={privatePath('/orders')} aria-current={location.pathname.startsWith('/orders') ? 'page' : undefined}><StoreIcon name="orders" />Đơn hàng</Link>
+            <Link to={privatePath('/favorite')} aria-current={location.pathname === '/favorite' ? 'page' : undefined}><StoreIcon name="heart" />Yêu thích</Link>
+            <Link to={privatePath('/cart')} aria-current={location.pathname === '/cart' ? 'page' : undefined}><StoreIcon name="bag" />Giỏ hàng {count > 0 && '(' + count + ')'}</Link>
             <hr />{account}
           </nav>
         </div>

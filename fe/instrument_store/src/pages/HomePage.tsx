@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { StoreIcon } from '../components/StoreIcon';
 import type { ProductItem } from '../services/products';
 import './HomePage.css';
+import { academy, type Teacher } from '../services/academy';
 import { Link } from 'react-router-dom';
 import { ProductCard } from '../components/ProductCard';
 import { API_BASE } from '../services/api';
@@ -19,6 +20,15 @@ const storeBenefits = [
 
 export const HomePage = () => {
   const [featuredProducts, setFeaturedProducts] = useState<Product[]>([]);
+
+  const [teachers,setTeachers] = useState<Teacher[]>([]);
+  useEffect(() => {
+    let live = true;
+    academy<Teacher[]>('/teachers').then(data => {
+      if (live) setTeachers(data);
+    }).catch(() => { /* The storefront can still render without the directory. */ });
+    return () => { live = false; };
+  }, []);
 
   const page = useRef<HTMLDivElement>(null);
 
@@ -58,7 +68,7 @@ export const HomePage = () => {
       observer.observe(element);
     });
     return () => observer.disconnect();
-  }, [featuredProducts]);
+  }, [featuredProducts, teachers]);
 
   useEffect(() => {
     let mounted = true;
@@ -169,7 +179,7 @@ export const HomePage = () => {
                 <p className="text-2xl italic text-slate-900 leading-tight mb-4">
                   "Một nhạc cụ phù hợp giúp việc luyện tập và biểu diễn trở nên tự nhiên hơn."
                 </p>
-                <p className="text-xs text-amber-700 mt-4 uppercase font-semibold">INSTRUMENT STORE</p>
+                <p className="text-xs text-amber-700 mt-4 uppercase font-semibold">DUY NGUYỄN</p>
               </div>
             </div>
 
@@ -193,6 +203,34 @@ export const HomePage = () => {
           </div>
         </div>
       </section>
+
+      {teachers.length > 0 && <section className="faculty" aria-labelledby="faculty-heading">
+        <div className="store-wrap">
+          <div className="faculty-head store-reveal">
+            <div><span>Duy Nguyễn</span><h2 id="faculty-heading">Đội ngũ giảng viên</h2></div>
+            <Link to="/courses">Khám phá khóa học <span aria-hidden="true">↗</span></Link>
+          </div>
+          <div className="faculty-grid">
+            {teachers.map(t=><article key={t.id} className="store-reveal">
+              <div className="faculty-portrait" aria-hidden="true">
+                {t.name.split(' ').slice(-2).map(part=>part[0]).join('').toUpperCase()}
+                {t.photo && <img src={t.photo} alt="" loading="lazy" referrerPolicy="no-referrer"
+                  onError={event=>{event.currentTarget.hidden=true;}}/>}
+              </div>
+              <div className="faculty-info">
+                <span>{t.specialty}</span>
+                <h3>{t.name}</h3>
+                {t.experience>0 && <p>{t.experience} năm kinh nghiệm</p>}
+                {(t.bio || t.credentials) && <details>
+                  <summary>Xem hồ sơ</summary>
+                  {t.bio && <p>{t.bio}</p>}
+                  {t.credentials && <p><b>Bằng cấp và thành tích</b><br/>{t.credentials}</p>}
+                </details>}
+              </div>
+            </article>)}
+          </div>
+        </div>
+      </section>}
 
       <section className="py-16 md:py-20 bg-slate-100 border-y border-slate-300">
         <div className="store-sequence container mx-auto px-4 sm:px-6 lg:px-16 text-center max-w-4xl">
