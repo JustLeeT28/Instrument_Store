@@ -1,5 +1,6 @@
 import { StoreIcon } from '../components/StoreIcon';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { RegistrationError } from '../services/registration';
 import type { FormEvent, ChangeEvent } from 'react';
 import { useEffect, useState } from 'react';
 import { register } from '../services/auth';
@@ -39,7 +40,6 @@ const getPasswordStrength = (password: string): PasswordStrength => {
 };
 
 export const RegisterPage = () => {
-  const navigate = useNavigate();
   const [sent, setSent] = useState(false);
   const [wait, setWait] = useState(0);
 
@@ -72,11 +72,13 @@ export const RegisterPage = () => {
   const validateFullNameSync = (value: string): string | null => {
     if (!value.trim()) return 'Họ và tên không được để trống';
     if (value.trim().length < 2) return 'Họ và tên phải có ít nhất 2 ký tự';
+    if (value.trim().length > 100) return 'Họ và tên không được quá 100 ký tự';
     return null;
   };
 
   const validateEmailSync = (value: string): string | null => {
     if (!value.trim()) return 'Email không được để trống';
+    if (value.trim().length > 254) return 'Email không được quá 254 ký tự';
     if (!EMAIL_REGEX.test(value)) return 'Email không đúng định dạng';
     return null;
   };
@@ -202,15 +204,11 @@ export const RegisterPage = () => {
 
     try {
       setIsSubmitting(true);
-      const result = await register({ email: email.trim(), password, fullName: fullName.trim() });
-      if (result.verificationRequired) {
-        setSent(true);
-        setWait(60);
-      } else {
-        navigate('/login');
-      }
+      await register({ email: email.trim(), password, fullName: fullName.trim() });
+      setSent(true);
+      setWait(60);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Đăng ký thất bại');
+      setError(err instanceof RegistrationError ? err.message : 'Chưa thể đăng ký. Vui lòng thử lại sau ít phút.');
     } finally {
       setIsSubmitting(false);
     }
@@ -408,7 +406,7 @@ export const RegisterPage = () => {
               </button>
 
               {error && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                   {error}
                 </div>
               )}

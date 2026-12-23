@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { StoreIcon } from '../components/StoreIcon';
 import { verifyEmail } from '../services/auth';
+import { RegistrationError } from '../services/registration';
 
 export function VerifyEmailPage() {
   const { hash } = useLocation();
@@ -15,15 +16,15 @@ export function VerifyEmailPage() {
     const timer = window.setTimeout(async () => {
       try {
         const token = hash.slice(1);
-        if (!/^[a-f0-9]{64}$/.test(token)) throw new Error('Liên kết xác nhận không hợp lệ.');
+        if (!/^[a-f0-9]{64}$/.test(token)) throw new RegistrationError('Liên kết xác nhận không hợp lệ.');
         await verifyEmail(token);
         if (!active) return;
         window.history.replaceState(window.history.state, '', window.location.pathname);
         setState('done');
       } catch (err) {
         if (!active) return;
-        setError(err instanceof Error && !(err instanceof TypeError)
-          ? err.message : 'Không kết nối được với máy chủ. Vui lòng thử lại.');
+        setError(err instanceof RegistrationError
+          ? err.message : 'Chưa thể xác nhận email. Vui lòng thử lại sau ít phút.');
         setState('error');
       }
     }, 0);

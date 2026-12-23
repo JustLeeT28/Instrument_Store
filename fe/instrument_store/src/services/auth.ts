@@ -1,4 +1,5 @@
 import { API_BASE } from './api';
+import { submitRegistration } from './registration';
 
 function getTokenExpiryMs(token: string): number | null {
   const parts = token.split('.');
@@ -81,23 +82,12 @@ function getAuthHeaders() {
   };
 }
 
-export async function register(data: RegisterData) {
-  const res = await fetch(`${API_BASE}/auth/register`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!res.ok) throw new Error(await readErrorMessage(res));
-  return res.json();
+export function register(data: RegisterData) {
+  return submitRegistration(API_BASE, 'register', data);
 }
 
-export async function verifyEmail(token: string) {
-  const res = await fetch(`${API_BASE}/auth/verify-email`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token }),
-  });
-  if (!res.ok) throw new Error(await readErrorMessage(res));
+export function verifyEmail(token: string) {
+  return submitRegistration(API_BASE, 'verify-email', { token });
 }
 
 export async function login(data: LoginData) {
