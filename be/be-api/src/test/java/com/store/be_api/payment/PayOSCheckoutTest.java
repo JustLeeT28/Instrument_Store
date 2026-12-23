@@ -105,6 +105,24 @@ class PayOSCheckoutTest {
     }
 
     @Test
+    void detachedPaymentCanOnlyBeCompletedByVerifiedWebhook() throws Exception {
+        var session = sessions.findAll().stream().filter(s -> s.getPayosOrderCode() == code)
+                .findFirst().orElseThrow();
+        session.setUser(null);
+        sessions.saveAndFlush(session);
+        assertThatThrownBy(() -> checkout.confirmSuccessfulPayment(auth, code))
+                .isInstanceOf(ResponseStatusException.class);
+        verifyNoInteractions(gateway);
+        when(gateway.getPayment(code)).thenReturn(
+                new PayOSService.PaymentDetails(code, 10000, 10000, 0, "PAID"));
+        checkout.handleWebhook(signedWebhook(10000));
+        checkout.handleWebhook(signedWebhook(10000));
+        assertThat(orders.findByPayosOrderCode(code).orElseThrow().getUser()).isNull();
+        verify(gateway, times(1)).getPayment(code);
+        assertThat(products.findById(product.getId()).orElseThrow().getStockQty()).isEqualTo(2);
+    }
+
+    @Test
     void pendingOrCancelledNeverCreatesAnOrder() {
         when(gateway.getPayment(code)).thenReturn(
                 new PayOSService.PaymentDetails(code, 10000, 0, 10000, "PENDING"),

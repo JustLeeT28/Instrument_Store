@@ -24,6 +24,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import javax.crypto.Mac;
@@ -302,7 +303,8 @@ public class PayOSCheckoutService {
         return transactions.execute(tx -> {
             PaymentSession session = paymentSessionRepository.lockByPayosOrderCode(code)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy giao dịch"));
-            if (!summary.getUserId().equals(session.getUser().getId())
+            UUID ownerId = session.getUser() == null ? null : session.getUser().getId();
+            if (!Objects.equals(summary.getUserId(), ownerId)
                     || expected != PayOSService.toAmount(session.getTotal())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Phiên thanh toán đã thay đổi");
             }
@@ -339,8 +341,8 @@ public class PayOSCheckoutService {
     }
 
     private Order createOrderFromSession(PaymentSession session, List<PaymentSessionItemSnapshot> snapshots) {
-        User user = userRepository.findById(session.getUser().getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
+        // A verified late webhook may belong to a customer whose account was removed.
+        User user = session.getUser();
 
         Order order = Order.builder()
                 .id(UUID.randomUUID())
@@ -387,7 +389,9 @@ public class PayOSCheckoutService {
         orderRepository.save(order);
         history.save(new OrderStatusHistory(order, null, null, order.getPaymentMethod()));
 
-        cartService.removePurchased(order.getUser().getId(), snapshots);
+        if (order.getUser() != null) {
+            cartService.removePurchased(order.getUser().getId(), snapshots);
+        }
     }
 
     private User getAuthenticatedUser(Authentication authentication) {

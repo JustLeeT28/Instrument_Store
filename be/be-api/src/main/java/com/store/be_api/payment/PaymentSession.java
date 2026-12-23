@@ -39,7 +39,7 @@ public class PaymentSession {
     private UUID id = UUID.randomUUID();
 
     @ManyToOne
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "user_id")
     private User user;
 
     @Column(name = "payos_order_code", nullable = false, unique = true)
