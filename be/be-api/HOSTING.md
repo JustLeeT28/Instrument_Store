@@ -1,5 +1,11 @@
 # Chuyển backend sang Northflank
 
+## Triển khai tự động
+
+Push lên `deploy/northflank` để Northflank build API. Workflow `Publish production branch` cập nhật `main` đến cùng commit để Vercel triển khai frontend. Hai dịch vụ triển khai độc lập.
+
+Không push trực tiếp lên `main`. Nếu `main` có commit riêng, hợp nhất các thay đổi đó vào `deploy/northflank` rồi push lại. Workflow chỉ cho phép fast-forward. Có thể chạy lại từ GitHub Actions bằng cách chọn nhánh `deploy/northflank`.
+
 ## Chạy thử trong mạng riêng
 
 1. Chọn Sandbox, tạo một Combined Service từ repository Instrument_Store với nhánh chứa cấu hình triển khai này. Chọn Dockerfile `/be/be-api/Dockerfile`, build context `/be/be-api` và cổng HTTP nội bộ 8080. Dùng một instance.

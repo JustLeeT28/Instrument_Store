@@ -1,0 +1,37 @@
+name: Publish production branch
+
+on:
+  push:
+    branches:
+      - deploy/northflank
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-production-branch
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/deploy/northflank' && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fast-forward main for Vercel
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(git rev-parse origin/deploy/northflank)" != "$GITHUB_SHA" ]]; then
+            echo "A newer push has superseded this run."
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor origin/main "$GITHUB_SHA"; then
+            echo "::error::Merge main into deploy/northflank before publishing."
+            exit 1
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/main"
