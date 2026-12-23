@@ -95,13 +95,13 @@ class SecurityIntegrationTest {
 
     @Test
     void registrationValidatesAndRequiresMailDelivery() throws Exception {
-        for (String password : java.util.List.of("short", "á".repeat(37))) {
+        for (String password : java.util.List.of("Abcdef!", "abcdefg!", "Đabcdef ", "A!" + "á".repeat(36))) {
             mvc.perform(post("/auth/register").contentType("application/json")
                     .content(json.writeValueAsBytes(java.util.Map.of("email","tester@example.com","password",password))))
                     .andExpect(status().isBadRequest());
         }
         mvc.perform(post("/auth/register").contentType("application/json")
-                .content("{\"email\":\"Tester@example.com\",\"password\":\"a long passphrase\",\"role\":\"ADMIN\"}"))
+                .content("{\"email\":\"Tester@example.com\",\"password\":\"AAAAAAA!\",\"role\":\"ADMIN\"}"))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.token").doesNotExist());
         assertThat(users.existsByEmailIgnoreCase("tester@example.com")).isFalse();
     }

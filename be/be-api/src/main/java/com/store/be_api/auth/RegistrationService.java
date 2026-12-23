@@ -12,6 +12,7 @@ import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class RegistrationService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int VALID_MINUTES = 30;
+    private static final Pattern SPECIAL_CHARACTER = Pattern.compile("[\\p{P}\\p{S}]");
     private final UserRepository users;
     private final PasswordEncoder encoder;
     private final JdbcTemplate db;
@@ -43,10 +45,14 @@ public class RegistrationService {
     public void register(RegisterRequest request) {
         String email = request.getEmail().strip().toLowerCase(Locale.ROOT);
         String password = request.getPassword();
-        if (password.codePointCount(0, password.length()) < 15 ||
-                password.getBytes(StandardCharsets.UTF_8).length > 72) {
+        if (password.codePointCount(0, password.length()) < 8 ||
+                password.codePoints().noneMatch(Character::isUpperCase) ||
+                !SPECIAL_CHARACTER.matcher(password).find()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Mật khẩu cần ít nhất 15 ký tự và tối đa 72 byte UTF-8.");
+                    "Mật khẩu cần ít nhất 8 ký tự, gồm ít nhất 1 chữ hoa và 1 ký tự đặc biệt.");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu vượt quá 72 byte UTF-8.");
         }
         if (users.existsByEmailIgnoreCase(email)) throw duplicate();
         if (!mailEnabled || from.isBlank() || smtp.sender().getHost().isBlank() || frontend.isBlank()) {

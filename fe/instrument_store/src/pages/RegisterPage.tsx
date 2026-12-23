@@ -5,7 +5,9 @@ import { useEffect, useState } from 'react';
 import { register } from '../services/auth';
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-const MIN_PASSWORD_LENGTH = 15;
+const MIN_PASSWORD_LENGTH = 8;
+const UPPERCASE = /\p{Uppercase}/u;
+const SPECIAL_CHARACTER = /[\p{P}\p{S}]/u;
 
 type PasswordStrength = {
   score: number;
@@ -15,12 +17,13 @@ type PasswordStrength = {
 
 const getPasswordStrength = (password: string): PasswordStrength => {
   let score = 0;
-  if (password.length >= MIN_PASSWORD_LENGTH) score++;
-  if (password.length >= 20) score++;
-  if (/[A-Z]/.test(password)) score++;
-  if (/[a-z]/.test(password)) score++;
+  const length = Array.from(password).length;
+  if (length >= MIN_PASSWORD_LENGTH) score++;
+  if (length >= 20) score++;
+  if (UPPERCASE.test(password)) score++;
+  if (/\p{Lowercase}/u.test(password)) score++;
   if (/[0-9]/.test(password)) score++;
-  if (/[^A-Za-z0-9]/.test(password)) score++;
+  if (SPECIAL_CHARACTER.test(password)) score++;
 
   const levels: PasswordStrength[] = [
     { score: 0, label: 'Rất yếu', color: 'bg-red-500' },
@@ -82,6 +85,8 @@ export const RegisterPage = () => {
     if (!value) return 'Mật khẩu không được để trống';
     if (new TextEncoder().encode(value).length > 72) return "Mật khẩu vượt quá 72 byte UTF-8";
     if (Array.from(value).length < MIN_PASSWORD_LENGTH) return `Mật khẩu phải có ít nhất ${MIN_PASSWORD_LENGTH} ký tự`;
+    if (!UPPERCASE.test(value)) return 'Mật khẩu cần ít nhất 1 chữ hoa';
+    if (!SPECIAL_CHARACTER.test(value)) return 'Mật khẩu cần ít nhất 1 ký tự đặc biệt (ví dụ !, @, #)';
     return null;
   };
 
@@ -312,7 +317,7 @@ export const RegisterPage = () => {
                   disabled={isSubmitting}
                   autoComplete="new-password"
                 />
-                <p className="mt-1.5 text-xs text-slate-600">Ít nhất 15 ký tự, tối đa 72 byte UTF-8. Bạn có thể dùng một cụm từ dài.</p>
+                <p className="mt-1.5 text-xs text-slate-600">Ít nhất {MIN_PASSWORD_LENGTH} ký tự, gồm ít nhất 1 chữ hoa và 1 ký tự đặc biệt.</p>
                 {touched.password && passwordError && (
                   <p className="mt-1.5 text-xs text-red-600">{passwordError}</p>
                 )}

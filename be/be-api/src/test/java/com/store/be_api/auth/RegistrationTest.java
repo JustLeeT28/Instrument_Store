@@ -51,7 +51,7 @@ class RegistrationTest {
 
     private ResultActions register() throws Exception {
         return mvc.perform(post("/auth/register").contentType("application/json").content("""
-            {"email":"%s","password":"a long passphrase","role":"ADMIN"}
+            {"email":"%s","password":"Đabcdef!","role":"ADMIN"}
             """.formatted(email.toUpperCase(java.util.Locale.ROOT))));
     }
 
@@ -60,7 +60,7 @@ class RegistrationTest {
         verify(mail).send(message.capture());
         assertThat(message.getValue().getTo()).containsExactly(email);
         String text = message.getValue().getText();
-        assertThat(text).doesNotContain("a long passphrase");
+        assertThat(text).doesNotContain("Đabcdef!");
         var matcher = Pattern.compile("https://shop\\.example\\.test/verify-email#([a-f0-9]{64})").matcher(text);
         assertThat(matcher.find()).isTrue();
         return matcher.group(1);
@@ -73,7 +73,7 @@ class RegistrationTest {
 
     private ResultActions login() throws Exception {
         return mvc.perform(post("/auth/login").contentType("application/json")
-                .content("{\"email\":\"" + email + "\",\"password\":\"a long passphrase\"}"));
+                .content("{\"email\":\"" + email + "\",\"password\":\"Đabcdef!\"}"));
     }
 
     @Test void onlyConfirmedCustomerCanLogin() throws Exception {
