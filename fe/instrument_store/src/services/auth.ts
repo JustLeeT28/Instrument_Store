@@ -91,6 +91,15 @@ export async function register(data: RegisterData) {
   return res.json();
 }
 
+export async function verifyEmail(token: string) {
+  const res = await fetch(`${API_BASE}/auth/verify-email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+  if (!res.ok) throw new Error(await readErrorMessage(res));
+}
+
 export async function login(data: LoginData) {
   const res = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',

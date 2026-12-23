@@ -6,6 +6,13 @@ Push lên `deploy/northflank` để Northflank build API. Workflow `Publish prod
 
 Không push trực tiếp lên `main`. Nếu `main` có commit riêng, hợp nhất các thay đổi đó vào `deploy/northflank` rồi push lại. Workflow chỉ cho phép fast-forward. Có thể chạy lại từ GitHub Actions bằng cách chọn nhánh `deploy/northflank`.
 
+## Xác nhận email khi đăng ký
+
+- Chạy Flyway đến V13 và V13.1 trên PostgreSQL. Tài khoản chạy API cần quyền đọc và ghi bảng `pending_registrations`. Nếu đã tắt Flyway trên Northflank, chạy migration bằng quy trình quản trị database trước khi tiếp nhận đăng ký.
+- Đặt `STORE_MAIL_ENABLED=true`, `FRONTEND_BASE_URL=https://www.melodyhouse.shop` và cấu hình `SMTP_HOST`, `SMTP_PORT` (mặc định 587, STARTTLS), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` trong biến môi trường của backend. Dùng địa chỉ gửi được nhà cung cấp cho phép. Không đưa mật khẩu vào Git hoặc frontend.
+- Xác nhận frontend phục vụ được đường dẫn `/verify-email`. Khi SMTP tắt hoặc gửi thất bại, API đăng ký trả HTTP 503. Tài khoản cũ vẫn đăng nhập bình thường.
+- Liên kết có hiệu lực 30 phút. Đăng ký lại cùng email sau 60 giây sẽ thay liên kết cũ nếu gửi thành công. Mã hết hạn bị từ chối ngay cả khi tác vụ dọn dữ liệu chưa chạy. Tác vụ dọn chạy mỗi giờ khi `STORE_SCHEDULING_ENABLED=true`.
+
 ## Chạy thử trong mạng riêng
 
 1. Chọn Sandbox, tạo một Combined Service từ repository Instrument_Store với nhánh chứa cấu hình triển khai này. Chọn Dockerfile `/be/be-api/Dockerfile`, build context `/be/be-api` và cổng HTTP nội bộ 8080. Dùng một instance.

@@ -1,4 +1,5 @@
 const paths = {
+  mail: 'M3 5h18v14H3zM3 6l9 7 9-7',
   expand: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
   play_arrow: 'M6 3v18l15-9z',
   star: 'm12 2 3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1z',

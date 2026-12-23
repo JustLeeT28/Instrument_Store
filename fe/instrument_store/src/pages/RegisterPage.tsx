@@ -1,7 +1,7 @@
 import { StoreIcon } from '../components/StoreIcon';
 import { Link, useNavigate } from 'react-router-dom';
 import type { FormEvent, ChangeEvent } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { register } from '../services/auth';
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -37,6 +37,14 @@ const getPasswordStrength = (password: string): PasswordStrength => {
 
 export const RegisterPage = () => {
   const navigate = useNavigate();
+  const [sent, setSent] = useState(false);
+  const [wait, setWait] = useState(0);
+
+  useEffect(() => {
+    if (!wait) return;
+    const timer = window.setTimeout(() => setWait(wait - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -158,6 +166,7 @@ export const RegisterPage = () => {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (isSubmitting || (sent && wait > 0)) return;
     setError(null);
 
     // Mark all fields as touched
@@ -188,14 +197,37 @@ export const RegisterPage = () => {
 
     try {
       setIsSubmitting(true);
-      await register({ email: email.trim(), password, fullName: fullName.trim() });
-      navigate('/login');
+      const result = await register({ email: email.trim(), password, fullName: fullName.trim() });
+      if (result.verificationRequired) {
+        setSent(true);
+        setWait(60);
+      } else {
+        navigate('/login');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Đăng ký thất bại');
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  if (sent) return (
+    <main className="grid min-h-screen place-items-center p-5">
+      <form onSubmit={handleSubmit} className="w-full max-w-md space-y-5 rounded-3xl border border-stone-200 bg-white p-7 text-center shadow-sm">
+        <StoreIcon name="mail" size={40} className="mx-auto text-orange-800" />
+        <h1 className="text-3xl">Kiểm tra email</h1>
+        <p className="break-words text-stone-700">Đã gửi liên kết xác nhận đến <strong>{email.trim()}</strong>.</p>
+        <p className="text-sm leading-6 text-stone-600">Bấm vào liên kết trong vòng 30 phút để hoàn tất đăng ký. Nếu chưa thấy thư, hãy kiểm tra mục thư rác. Chỉ liên kết mới nhất có hiệu lực.</p>
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+        <button type="submit" className="w-full rounded-xl bg-stone-900 py-3 text-white disabled:opacity-50" disabled={isSubmitting || wait > 0}>
+          {isSubmitting ? 'Đang gửi…' : wait ? 'Gửi lại sau ' + wait + ' giây' : 'Gửi lại email'}
+        </button>
+        <button type="button" disabled={isSubmitting} className="text-sm font-semibold text-orange-800"
+          onClick={() => { setError(null); setSent(false); }}>Sửa thông tin đăng ký</button>
+        <Link to="/login" className="block text-sm underline">Đăng nhập</Link>
+      </form>
+    </main>
+  );
 
   return (
     <main className="min-h-screen bg-slate-50">
@@ -206,7 +238,7 @@ export const RegisterPage = () => {
               <p className="text-xs font-semibold uppercase tracking-[0.4em] text-amber-600">Duy Nguyễn</p>
               <h2 className="mt-4 text-3xl font-semibold text-slate-900">Đăng ký tài khoản</h2>
               <p className="mt-3 text-sm text-slate-500">
-                Tham gia cộng đồng những người yêu âm nhạc đích thực.
+                Chúng tôi sẽ gửi liên kết xác nhận đến email của bạn.
               </p>
             </div>
 

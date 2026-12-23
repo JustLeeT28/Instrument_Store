@@ -45,7 +45,7 @@ public class SecurityConfig {
                             res.getWriter().write("{\"message\":\"Bạn không có quyền thực hiện thao tác này.\"}");
                         }))
                 .authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/register").permitAll()
+                .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/register", "/auth/verify-email").permitAll()
                 .requestMatchers("/auth/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/payments/payos/webhook").permitAll()
                 .requestMatchers("/admin/**").hasRole("ADMIN")

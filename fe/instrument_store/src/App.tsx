@@ -17,6 +17,7 @@ import {
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AdminDashboard, CategoryManagement, OrderManagement, ProductManagement, RevenueDashboard, UserManagement, VoucherManagement } from './pages';
 import { CancellationManagement } from './pages/admin/CancellationManagement';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import './App.css';
 import { PageMotion } from './components/PageMotion';
 
@@ -27,7 +28,7 @@ function AppContent() {
     if (navigation !== 'POP' && !location.hash && !location.state?.catalogFilter) window.scrollTo({ top: 0, behavior: 'instant' });
   }, [navigation, location.pathname, location.search, location.hash, location.state?.catalogFilter]);
 
-  const hideShell = ['/login', '/register'].includes(location.pathname);
+  const hideShell = ['/login', '/register', '/verify-email'].includes(location.pathname);
 
   return (
     <div className="site-shell flex flex-col min-h-screen">
@@ -64,6 +65,7 @@ function AppContent() {
           </Route>
 
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/register" element={<RegisterPage />} />
         </Routes>
       </div>

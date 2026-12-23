@@ -94,7 +94,7 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void registrationValidatesAndAlwaysCreatesCustomer() throws Exception {
+    void registrationValidatesAndRequiresMailDelivery() throws Exception {
         for (String password : java.util.List.of("short", "á".repeat(37))) {
             mvc.perform(post("/auth/register").contentType("application/json")
                     .content(json.writeValueAsBytes(java.util.Map.of("email","tester@example.com","password",password))))
@@ -102,8 +102,8 @@ class SecurityIntegrationTest {
         }
         mvc.perform(post("/auth/register").contentType("application/json")
                 .content("{\"email\":\"Tester@example.com\",\"password\":\"a long passphrase\",\"role\":\"ADMIN\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.user.email").value("tester@example.com"))
-                .andExpect(jsonPath("$.user.role").value("CUSTOMER")).andExpect(jsonPath("$.token").isNotEmpty());
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.token").doesNotExist());
+        assertThat(users.existsByEmailIgnoreCase("tester@example.com")).isFalse();
     }
 
     @Test

@@ -2,11 +2,9 @@ package com.store.be_api.auth;
 
 import com.store.be_api.auth.dto.AuthResponse;
 import com.store.be_api.auth.dto.LoginRequest;
-import com.store.be_api.auth.dto.RegisterRequest;
 import com.store.be_api.auth.dto.UserResponse;
 import com.store.be_api.user.User;
 import com.store.be_api.user.UserRepository;
-import com.store.be_api.user.UserRole;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -27,40 +25,6 @@ public class AuthService {
         this.jwtService = jwtService;
         this.limits = limits;
         this.dummyHash = passwordEncoder.encode(java.util.UUID.randomUUID().toString());
-    }
-
-    public AuthResponse register(RegisterRequest request) {
-        String email = request.getEmail().strip().toLowerCase(java.util.Locale.ROOT);
-        String password = request.getPassword();
-        if (password.codePointCount(0, password.length()) < 15 ||
-                password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mật khẩu cần ít nhất 15 ký tự và tối đa 72 byte UTF-8.");
-        }
-        if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Không thể đăng ký với email này.");
-        }
-
-        User user = User.builder()
-                .email(email)
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .fullName(request.getFullName())
-                .phone(request.getPhone())
-                .role(UserRole.CUSTOMER)
-                .status(true)
-                .build();
-
-        User savedUser;
-        try {
-            savedUser = userRepository.saveAndFlush(user);
-        } catch (org.springframework.dao.DataIntegrityViolationException conflict) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Không thể đăng ký với email này.");
-        }
-        String token = jwtService.generateToken(savedUser);
-
-        return AuthResponse.builder()
-                .token(token)
-                .user(UserResponse.fromUser(savedUser, null))
-                .build();
     }
 
     public AuthResponse login(LoginRequest request) {
