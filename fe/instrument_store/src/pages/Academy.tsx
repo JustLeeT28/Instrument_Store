@@ -1,5 +1,5 @@
-import { downloadCalendar, inVietnam, lessonTime, monthlySchedule, weekDays } from '../services/calendar';
-import { useEffect, useState, type FormEvent } from 'react';
+import { downloadCalendar, inVietnam, lessonTime, monthlySchedule, weekDays, monthGrid, shiftMonth } from '../services/calendar';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { academy, dayLabel, type Course, type Enrollment, type Lesson, type Teacher, type Room, type Plan } from '../services/academy';
 import { isAuthenticated } from '../services/auth';
@@ -32,7 +32,7 @@ function useAction() {
     setBusy(true);
     setError('');
     try { await action(); }
-    catch (err) { setError(err instanceof Error ? err.message : 'Không thể lưu.'); }
+    catch (err) { setError(err instanceof TypeError ? 'Không thể kết nối. Vui lòng kiểm tra mạng và thử lại.' : err instanceof Error ? err.message : 'Không thể lưu.'); }
     finally { setBusy(false); }
   }
   return {busy,run,warning:error && <p role="alert">{error}</p>};
@@ -438,7 +438,7 @@ function DirectoryForm({editor,plan,close,saved}:{
   }
   return <form className="ac-editor" onSubmit={submit}>
     {editor.type==='register' ? <>
-      <h2>Đăng ký khóa học cho học viên</h2>
+      <h2>Thêm học viên vào lớp</h2>
       <label>Email tài khoản học viên<input type="email" name="email" required maxLength={254}/></label>
       <label>Khóa học<select name="courseId" required defaultValue="">
         <option value="" disabled>Chọn khóa đang mở</option>
@@ -474,7 +474,8 @@ function DirectoryForm({editor,plan,close,saved}:{
   </form>;
 }
 
-type Editor = {type:'course'; course?:Course} | {type:'lesson'; entry:Enrollment; lesson?:Lesson; original?:Lesson};
+type Editor = {type:'course'; course?:Course} | {type:'lesson'; entry:Enrollment; lesson?:Lesson; original?:Lesson}
+  | {type:'day'; date:string; preferred?:string};
 
 function EditorForm({editor,close,saved,plan}:{plan:Plan;editor:Editor;close:()=>void;saved:()=>void}) {
   const {busy,run,warning} = useAction();
@@ -482,6 +483,10 @@ function EditorForm({editor,close,saved,plan}:{plan:Plan;editor:Editor;close:()=
   const lesson = editor.type==='lesson' ? editor.lesson : undefined;
   const original = editor.type==='lesson' ? editor.original : undefined;
   const source = lesson ?? original;
+  const [selected,setSelected] = useState(editor.type==='day' ? editor.preferred ?? '' : '');
+  const entry = editor.type==='lesson' ? editor.entry : plan.enrollments.find(e=>e.id===selected);
+  const teachers = plan.teachers.filter(t=>t.active);
+  const rooms = plan.rooms.filter(r=>r.active);
   const duration = source ? (lessonTime(source.end)-lessonTime(source.start))/60000 : 60;
   function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -494,7 +499,7 @@ function EditorForm({editor,close,saved,plan}:{plan:Plan;editor:Editor;close:()=
       } else {
         const suffix = original ? '/'+original.id+'/makeup' : lesson ? '/'+lesson.id : '';
         await academy('/admin/academy/lessons'+suffix,lesson?'PUT':'POST',{
-          enrollmentId:editor.entry.id,start:fields.get('start'),minutes:Number(fields.get('minutes')),
+          enrollmentId:entry?.id,start:editor.type==='day' ? editor.date+'T'+fields.get('start') : fields.get('start'),minutes:Number(fields.get('minutes')),
           weeks:source ? 1 : Number(fields.get('weeks')),teacherId:Number(fields.get('teacherId')),roomId:Number(fields.get('roomId'))
         });
       }
@@ -508,45 +513,125 @@ function EditorForm({editor,close,saved,plan}:{plan:Plan;editor:Editor;close:()=
       <label>Nội dung<textarea name="description" required maxLength={800} defaultValue={course?.description}/></label>
       <label><input type="checkbox" name="accepting" defaultChecked={course?.accepting ?? true}/> Mở đăng ký</label>
     </> : <>
-      <h2>{original?'Xếp lịch học bù':lesson?'Đổi lịch buổi học':'Xếp lịch học'}</h2>
+      {editor.type==='day' ? <label>Học viên · Lớp
+        <select required value={selected} onChange={e=>setSelected(e.target.value)}>
+          <option value="" disabled>Chọn học viên đã vào lớp</option>
+          {plan.enrollments.map(e=><option key={e.id} value={e.id}>{student(e)} · {title(plan,e)}</option>)}
+        </select>
+      </label> : <><h2>{original?'Xếp lịch học bù':'Đổi lịch buổi học'}</h2><b>{student(editor.entry)}</b></>}
       {original && <p>Thay cho buổi {dayLabel(original.start)} lúc {original.start.slice(11,16)}. Buổi bù được tính vào tháng của buổi gốc.</p>}
-      <b>{student(editor.entry)}</b>
-      <p>Giờ rảnh · {editor.entry.availability}</p>
-      {(!plan.teachers.some(t=>t.active) || !plan.rooms.some(r=>r.active)) &&
+      {entry && <p>Giờ rảnh · {entry.availability}</p>}
+      {(!teachers.length || !rooms.length) &&
         <p role="alert">Hãy thêm giáo viên và phòng đang hoạt động ở mục Giáo viên và Phòng học trước khi xếp lịch.</p>}
       <div className="ac-fields">
-        <label>Bắt đầu (giờ Việt Nam)<input autoFocus type="datetime-local" name="start" required defaultValue={lesson?.start.slice(0,16)}/></label>
+        <label>Bắt đầu (giờ Việt Nam)<input type={editor.type==='day'?'time':'datetime-local'} name="start" required defaultValue={lesson?.start.slice(0,16)}/></label>
         <label>Thời lượng (phút)<input type="number" name="minutes" min="15" max="240" required defaultValue={duration}/></label>
-        <label>Giáo viên<select required name="teacherId" defaultValue={plan.teachers.find(t=>t.active && t.id===source?.teacherId)?.id ?? ''}>
+        <label>Giáo viên<select required name="teacherId" defaultValue={teachers.find(t=>t.id===source?.teacherId)?.id ?? (teachers.length===1?teachers[0].id:'')}>
           <option value="" disabled>Chọn giáo viên</option>
-          {plan.teachers.filter(t=>t.active).map(t=><option key={t.id} value={t.id}>{t.name} {t.specialty && '· '+t.specialty}</option>)}
+          {teachers.map(t=><option key={t.id} value={t.id}>{t.name} {t.specialty && '· '+t.specialty}</option>)}
         </select></label>
-        <label>Phòng học<select required name="roomId" defaultValue={plan.rooms.find(r=>r.active && r.id===source?.roomId)?.id ?? ''}>
+        <label>Phòng học<select required name="roomId" defaultValue={rooms.find(r=>r.id===source?.roomId)?.id ?? (rooms.length===1?rooms[0].id:'')}>
           <option value="" disabled>Chọn phòng</option>
-          {plan.rooms.filter(r=>r.active).map(r=><option key={r.id} value={r.id}>{r.name} {r.capacity && '· '+r.capacity+' người'}</option>)}
+          {rooms.map(r=><option key={r.id} value={r.id}>{r.name} {r.capacity && '· '+r.capacity+' người'}</option>)}
         </select></label>
         {!source && <label>Số buổi, mỗi tuần một buổi<input type="number" name="weeks" min="1" max="52" required defaultValue="1"/></label>}
       </div>
     </>}
     {warning}
-    <button className="ac-primary" disabled={busy}>Lưu thay đổi</button>
+    <button className="ac-primary" disabled={busy}>{editor.type==='day' ? (busy?'Đang lưu…':'Xác nhận') : 'Lưu thay đổi'}</button>
     <button type="button" onClick={close} disabled={busy}>Quay lại</button>
   </form>;
+}
+
+function LessonDay({plan,date,today,sessions,preferred,close,saved,register}:{
+  plan:Plan; date:string; today:string; sessions:Lesson[]; preferred?:string;
+  close:()=>void; saved:()=>void; register:()=>void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const el = dialog.current!;
+    el.showModal();
+    return ()=>el.close();
+  },[]);
+  return <dialog ref={dialog} className="ac-day-dialog" aria-labelledby="lesson-date"
+    onCancel={event=>{event.preventDefault(); if (!dialog.current?.querySelector('button.ac-primary:disabled')) close();}}>
+    <small>{date<today?'Lịch học':'Xếp lịch học'}</small>
+    <h2 id="lesson-date">{dayLabel(date+'T00:00')}</h2>
+    {sessions.map(l=>{
+      const e = plan.enrollments.find(item=>item.id===l.enrollmentId);
+      return <div className="ac-day-session" key={l.id}>
+        <strong>{l.start.slice(11,16)} – {l.end.slice(11,16)}</strong>
+        <div>{e && <b>{e.name || e.email} · {title(plan,e)}</b>}<div>{l.teacher} · {l.room}</div></div>
+      </div>;
+    })}
+    {date<today ? <>
+      {!sessions.length && <p>Ngày này không có buổi học.</p>}
+      <button onClick={close}>Đóng</button>
+    </> : !plan.enrollments.length ? <>
+      <p>Hãy thêm học viên vào lớp trước khi xếp lịch.</p>
+      <button className="ac-primary" onClick={register}>+ Thêm học viên vào lớp</button>
+      <button onClick={close}>Quay lại</button>
+    </> : <EditorForm plan={plan} editor={{type:'day',date,preferred}} close={close} saved={saved}/>}
+  </dialog>;
+}
+
+function LessonMonth({plan,today,month,setMonth,date,setDate,preferred,register,saved}:{
+  plan:Plan; today:string; month:string; setMonth:(month:string)=>void;
+  date:string; setDate:(date:string)=>void; preferred?:string; register:()=>void; saved:()=>void
+}) {
+  const cells = monthGrid(month,plan.lessons);
+  const roster = new Map(plan.enrollments.map(e=>[e.id,e]));
+  const selected = cells.find(cell=>cell.date===date);
+  const entry = preferred && roster.get(preferred);
+  return <section>
+    <div className="ac-line ac-month-bar">
+      <div className="ac-tabs">
+        <button aria-label="Tháng trước" onClick={()=>setMonth(shiftMonth(month,-1))}>‹</button>
+        <h2 aria-live="polite">Tháng {Number(month.slice(5))}/{month.slice(0,4)}</h2>
+        <button aria-label="Tháng sau" onClick={()=>setMonth(shiftMonth(month,1))}>›</button>
+        <button onClick={()=>setMonth(today.slice(0,7))}>Hôm nay</button>
+      </div>
+      <button className="ac-primary" onClick={register}>+ Thêm học viên vào lớp</button>
+    </div>
+    <p>{entry ? 'Chọn ngày cho '+student(entry)+' · '+title(plan,entry) : 'Chọn một ngày để xem hoặc thêm buổi học.'}</p>
+    <div className="ac-month-grid">
+      {['T2','T3','T4','T5','T6','T7','CN'].map(d=><span key={d}>{d}</span>)}
+      {cells.map(({date:day,sessions})=>!day.startsWith(month)?<div key={day}/>:
+        <button key={day} className="ac-date" data-past={day<today} aria-current={day===today?'date':undefined}
+          onClick={()=>setDate(day)}>
+          <time dateTime={day} aria-label={dayLabel(day+'T00:00')}>{Number(day.slice(-2))}</time>
+          {sessions.map(l=>{
+            const e = roster.get(l.enrollmentId);
+            const name = e?.name || e?.email || 'Học viên';
+            return <span className="ac-session" key={l.id} title={name+' · '+l.teacher+' · '+l.room}>
+              <b>{l.start.slice(11,16)}</b> <span>{name}</span>
+            </span>;
+          })}
+        </button>)}
+    </div>
+    {selected && <LessonDay plan={plan} today={today} date={date} sessions={selected.sessions}
+      preferred={preferred} register={register} saved={saved} close={()=>setDate('')}/>}
+  </section>;
 }
 
 export function AcademyAdmin() {
   const {data:plan,status,refresh} = useData<Plan>('/admin/academy');
   const [params] = useSearchParams();
   const view = params.get('view');
-  const [tab,setTab] = useState(view==='changes'?'Đổi lịch':view==='makeup'?'Lịch học':'Học viên');
-  const [editor,setEditor] = useState<Editor|DirectoryEditor>();
+  const [tab,setTab] = useState(view==='changes'?'Đổi lịch':view==='makeup'?'Danh sách buổi học':'Lịch học');
+  const [month,setMonth] = useState(()=>inVietnam(Date.now()).slice(0,7));
+  const [date,setDate] = useState('');
+  const [preferred,setPreferred] = useState<string>();
+  const [editor,setEditor] = useState<Exclude<Editor,{type:'day'}>|DirectoryEditor>();
   const [search,setSearch] = useState('');
   const [notice,setNotice] = useState('');
   const {busy,run,warning} = useAction();
   const now = useClock();
   const filter = search.trim().toLowerCase();
   function saved() {
-    setNotice('Đã lưu thay đổi.');
+    setNotice(editor?.type==='register'?'Đã thêm học viên vào lớp.':date?'Đã xếp lịch ngày '+dayLabel(date+'T00:00')+'.':'Đã lưu thay đổi.');
+    if (editor?.type!=='register') setDate('');
+    setPreferred(undefined);
     setEditor(undefined);
     refresh();
   }
@@ -564,14 +649,16 @@ export function AcademyAdmin() {
         : <DirectoryForm editor={editor} plan={plan} close={()=>setEditor(undefined)} saved={saved}/>}
     </> : <>
       <div className="ac-line">
-        <div className="ac-tabs">{['Học viên','Lịch học','Đổi lịch','Khóa học','Giáo viên','Phòng học'].map(t=>
-          <button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setSearch('');setNotice('');}}>{t}
+        <div className="ac-tabs">{['Lịch học','Học viên','Danh sách buổi học','Đổi lịch','Khóa học','Giáo viên','Phòng học'].map(t=>
+          <button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setSearch('');setNotice('');setPreferred(undefined);}}>{t}
             {t==='Đổi lịch' && ' ('+(plan.changes ?? []).filter(c=>changeStatus(c,now)==='PENDING').length+')'}
           </button>)}</div>
         <button onClick={refresh}>Tải lại</button>
       </div>
       {notice && <p role="status">{notice}</p>}{warning}
-      {tab!=='Khóa học' && <input type="search" aria-label="Tìm kiếm" className="ac-search" value={search}
+      {tab==='Lịch học' && <LessonMonth plan={plan} today={inVietnam(now)} month={month} setMonth={value=>{setMonth(value);setNotice('');}}
+        date={date} setDate={setDate} preferred={preferred} register={()=>setEditor({type:'register'})} saved={saved}/>}
+      {tab!=='Khóa học' && tab!=='Lịch học' && <input type="search" aria-label="Tìm kiếm" className="ac-search" value={search}
         onChange={e=>setSearch(e.target.value)} placeholder={tab==='Giáo viên'?'Tên hoặc chuyên môn':tab==='Phòng học'?'Tên phòng':tab==='Học viên'?'Tên, email hoặc khóa học':'Học viên, khóa, giáo viên hoặc phòng'}/>}
       {tab==='Khóa học' && <>
         <button className="ac-primary" onClick={()=>setEditor({type:'course'})}>+ Thêm khóa học</button>
@@ -600,17 +687,17 @@ export function AcademyAdmin() {
           </div>)}
       </>}
       {tab==='Học viên' && <>
-        <button className="ac-primary" onClick={()=>setEditor({type:'register'})}>+ Đăng ký hộ học viên</button>
+        <button className="ac-primary" onClick={()=>setEditor({type:'register'})}>+ Thêm học viên vào lớp</button>
         {!entries.length && <p className="ac-empty">Chưa có đăng ký phù hợp.</p>}
         {entries.map(entry=><div key={entry.id} className="ac-row">
           <div className="ac-grow"><strong>{title(plan,entry)} · {upcoming.has(entry.id)?'Đã có lịch':'Chờ xếp lịch'}</strong>
             <div>{student(entry)}</div><p>Giờ rảnh · {entry.availability}</p></div>
           <Availability admin entry={entry} course={title(plan,entry)} refresh={refresh}/>
-          <button onClick={()=>setEditor({type:'lesson',entry})}>Xếp lịch</button>
+          <button onClick={()=>{setPreferred(entry.id);setTab('Lịch học');setNotice('');setSearch('');}}>Xếp lịch</button>
         </div>)}
       </>}
       {tab==='Đổi lịch' && <Changes plan={plan} admin refresh={refresh} filter={filter}/>}
-      {tab==='Lịch học' && <Agenda plan={plan} refresh={refresh} filter={filter} controls={{
+      {tab==='Danh sách buổi học' && <Agenda plan={plan} refresh={refresh} filter={filter} controls={{
         makeup:original=>setEditor({type:'lesson',entry:plan.enrollments.find(e=>e.id===original.enrollmentId)!,original}),
         edit:lesson=>setEditor({type:'lesson',entry:plan.enrollments.find(e=>e.id===lesson.enrollmentId)!,lesson}),
         cancel:lesson=>{

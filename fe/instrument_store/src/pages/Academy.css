@@ -50,6 +50,60 @@
 .ac-row p {margin:0;font-size:14px}
 .ac-grow {flex:1 1 210px}
 .ac-admin {padding:0}
+.ac-month-bar .ac-tabs {gap:4px}
+.ac-month-bar button[aria-label] {font-size:26px;line-height:1;width:44px}
+.ac-month-bar h2 {font-size:22px;margin:0;min-width:148px;text-align:center}
+.ac-month-grid {
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;
+  background:#e7ddd2;border:1px solid #e7ddd2;border-radius:16px;overflow:hidden;margin-top:14px;
+}
+.ac-month-grid>span {background:#f6efe6;color:#76523f;font-size:13px;font-weight:800;text-align:center;padding:10px 0}
+.ac-month-grid>div {background:#f8f6f3}
+.academy button.ac-date {
+  display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+  background:white;color:#38281d;gap:4px;min-height:108px;padding:7px;border-radius:0;min-width:0;text-align:left;
+}
+.ac-date time {display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%}
+.ac-date[aria-current=date] time {background:#98431d;color:white}
+.academy .ac-date[data-past=true] {color:#82756b;background:#fdfbf9}
+.academy button.ac-date:hover,.academy button.ac-date:focus-visible {background:#fff7ed;box-shadow:inset 0 0 0 2px #b76235;outline:none}
+.ac-session {
+  display:flex;gap:4px;align-items:baseline;padding:4px 6px;border-radius:6px;
+  color:#684026;background:#fae9d7;font-size:12px;line-height:1.4;font-weight:600;
+}
+.ac-session b {font-variant-numeric:tabular-nums;color:#863912}
+.ac-session span {display:block;min-width:0;overflow-wrap:anywhere}
+.ac-day-dialog {
+  margin:auto;border:0;background:white;color:#38281d;width:min(610px,94vw);max-height:90dvh;
+  padding:clamp(16px,3vw,28px);border-radius:20px;overscroll-behavior:contain;
+}
+.ac-day-dialog::backdrop {background:#24170e80;backdrop-filter:blur(3px)}
+.ac-day-dialog h2 {margin:6px 0 16px}
+.ac-day-dialog .ac-editor {padding:0;border:0}
+.ac-day-dialog .ac-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+.ac-day-dialog .ac-fields label {margin:6px 0 14px}
+.ac-day-session {display:flex;gap:12px;font-size:13px;background:#faf4ec;padding:10px;border-radius:10px;margin-bottom:6px}
+.ac-day-session strong {white-space:nowrap}
+@media(max-width:1150px) {
+  .academy button.ac-date {min-height:80px;padding:3px}
+  .ac-session {display:block;padding:3px;text-align:center;font-size:11px}
+}
+@media(max-width:540px) {
+  .academy button.ac-date {padding:2px;min-height:66px}
+  .ac-session {padding:3px 0;font-size:10px}
+  .ac-month-bar h2 {min-width:110px;font-size:17px}
+  .ac-month-bar .ac-tabs button {padding:4px;width:auto}
+  .ac-month-bar .ac-tabs button[aria-label] {width:32px}
+  .ac-day-dialog .ac-fields {gap:0 10px}
+  .ac-day-dialog .ac-fields label {font-size:12px;display:flex;flex-direction:column;justify-content:flex-end}
+  .ac-day-dialog .ac-fields select,.ac-day-dialog .ac-fields input:not([type=checkbox]) {min-width:0;padding-inline:6px}
+  .ac-admin>.ac-line {gap:4px;margin-top:12px}
+  .ac-admin>.ac-line button {padding-inline:6px;font-size:12px}
+  .ac-admin>.ac-line .ac-tabs {gap:2px}
+}
+@media(max-width:360px) {
+  .ac-day-dialog .ac-fields {grid-template-columns:minmax(0,1fr)}
+}
 .ac-admin h1 {font-size:clamp(26px,3vw,38px)}
 .ac-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));column-gap:16px}
 .ac-empty {padding:20px;border-radius:12px}

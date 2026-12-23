@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarFile, inVietnam, monthlySchedule, weekDays } from '../src/services/calendar.ts';
+import { calendarFile, inVietnam, monthlySchedule, weekDays, monthGrid, shiftMonth } from '../src/services/calendar.ts';
+
+test('calendar covers the entire month from Monday through Sunday',()=>{
+  for (const [month,count] of [['2026-02',28],['2028-02',29],['2026-04',30],['2026-08',31]]) {
+    const cells = monthGrid(month,[]);
+    assert.equal(cells.filter(c=>c.date.startsWith(month)).length,count);
+    assert.equal(new Date(cells[0].date).getUTCDay(),1);
+    assert.equal(new Date(cells.at(-1).date).getUTCDay(),0);
+  }
+  assert.equal(shiftMonth('2026-12',1),'2027-01');
+  assert.equal(shiftMonth('2027-01',-1),'2026-12');
+});
+
+test('a day lists active lessons by actual time, including makeup lessons',()=>{
+  const late = {start:'2027-01-01T18:00',makeupFor:'old'};
+  const early = {start:'2027-01-01T09:00'};
+  const cells = monthGrid('2027-01',[late,{...early,cancelled:true},early]);
+  assert.deepEqual(cells.find(c=>c.date==='2027-01-01').sessions,[early,late]);
+});
 
 test('a makeup counts once in the original month and cancellation reopens the gap',()=>{
   const original = {id:'one',enrollmentId:'piano',start:'2026-12-31T10:00:00',cancelled:true};

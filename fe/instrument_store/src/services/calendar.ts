@@ -10,6 +10,30 @@ export function weekDays(date:string, offset=0) {
   return Array.from({length:7}, (_,i) => new Date(monday + i*dayMs).toISOString().slice(0,10));
 }
 
+export function shiftMonth(month:string, delta:number) {
+  const first = new Date(month+'-01T00:00:00Z');
+  first.setUTCMonth(first.getUTCMonth()+delta);
+  return first.toISOString().slice(0,7);
+}
+
+export function monthGrid(month:string, lessons:Lesson[]) {
+  const first = month+'-01';
+  const last = new Date(Date.parse(shiftMonth(month,1)+'-01T00:00:00Z')-dayMs).toISOString().slice(0,10);
+  const start = Date.parse(weekDays(first)[0]);
+  const end = Date.parse(weekDays(last)[6]);
+  const byDate = new Map<string,Lesson[]>();
+  for (const lesson of lessons) {
+    if (lesson.cancelled || !lesson.start.startsWith(month)) continue;
+    const date = lesson.start.slice(0,10);
+    if (!byDate.has(date)) byDate.set(date,[]);
+    byDate.get(date)!.push(lesson);
+  }
+  return Array.from({length:1+(end-start)/dayMs},(_,i)=>{
+    const date = new Date(start+i*dayMs).toISOString().slice(0,10);
+    return {date, sessions:(byDate.get(date) ?? []).sort((a,b)=>a.start.localeCompare(b.start))};
+  });
+}
+
 function stamp(ms:number) {
   return new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d+Z$/, 'Z');
 }
