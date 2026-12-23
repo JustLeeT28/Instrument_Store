@@ -24,8 +24,8 @@ function AppContent() {
   const location = useLocation();
   const navigation = useNavigationType();
   useEffect(() => {
-    if (navigation !== 'POP' && !location.hash) window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [navigation, location.pathname, location.search, location.hash]);
+    if (navigation !== 'POP' && !location.hash && !location.state?.catalogFilter) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [navigation, location.pathname, location.search, location.hash, location.state?.catalogFilter]);
 
   const hideShell = ['/login', '/register'].includes(location.pathname);
 
@@ -37,7 +37,7 @@ function AppContent() {
           <Route path="/" element={<HomePage />} />
           <Route path="/courses" element={<Courses />} />
           <Route path="/schedule" element={<ProtectedRoute><MySchedule key={location.key} /></ProtectedRoute>} />
-          <Route path="/products" element={<ProductsPage key={location.search} />} />
+          <Route path="/products" element={<ProductsPage />} />
           <Route path="/product/:slug" element={<ProductDetailPage />} />
           <Route path="/cart" element={<CartPage />} />
           <Route path="/profile" element={<ProfilePage />} />

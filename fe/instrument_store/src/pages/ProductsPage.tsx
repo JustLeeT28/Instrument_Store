@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StoreIcon } from '../components/StoreIcon';
 import { fetchProductCards } from '../services/products';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ProductCard } from '../components/ProductCard';
 import { Categories } from '../components/Categories';
 import { API_BASE } from '../services/api';
@@ -9,12 +9,8 @@ import type { Product } from '../components/ProductCard';
 
 import { PLACEHOLDER_IMAGE } from '../components/productImage';
 
-type ProductFilters = {
-  brands: string[];
-  categories?: string[];
-  minPrice: number;
-  maxPrice: number;
-};
+const MAX_PRICE = 300_000_000;
+const filterKeys = ['brand', 'category', 'minPrice', 'maxPrice'];
 
 type Brand = {
   id: string;
@@ -26,71 +22,70 @@ type Brand = {
 export const ProductsPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [loadState, setLoadState] = useState<'loading' | 'done' | 'error'>('loading');
-
-  const [filters, setFilters] = useState<ProductFilters>({
+  const location = useLocation();
+  const filters = {
     brands: searchParams.getAll('brand'),
     categories: searchParams.getAll('category'),
-    minPrice: Number(searchParams.get('minPrice')) || 0,
-    maxPrice: Number(searchParams.get('maxPrice')) || 300000000,
-  });
-
+    minPrice: Number(searchParams.get('minPrice') ?? 0),
+    maxPrice: Number(searchParams.get('maxPrice') ?? MAX_PRICE),
+  };
+  const invalidPrice = filters.minPrice > filters.maxPrice;
+  const hasFilters = filterKeys.some(key => searchParams.has(key));
   const [brands, setBrands] = useState<Brand[]>([]);
   const [brandLoading, setBrandLoading] = useState(true);
-  const [products, setProducts] = useState<Product[]>([]);
+  const [result, setResult] = useState<{ query: string; products: Product[]; error?: boolean }>();
+  const products = result?.products ?? [];
+  const query = searchParams.toString();
+  const loading = !invalidPrice && result?.query !== query;
+  const editingPrice = location.state?.catalogFilter === 'price';
 
-  // Hàm tải sản phẩm dựa trên tham số trên URL
+  function updateFilter(key: string, values: string[]) {
+    const next = new URLSearchParams(searchParams);
+    next.delete(key);
+    values.forEach(value => next.append(key, value));
+    const price = key === 'minPrice' || key === 'maxPrice';
+    setSearchParams(next, { replace: price, state: { catalogFilter: price ? 'price' : 'option' } });
+  }
+
+  function clearFilters() {
+    const next = new URLSearchParams(searchParams);
+    filterKeys.forEach(key => next.delete(key));
+    setSearchParams(next, { state: { catalogFilter: 'reset' } });
+  }
+
   useEffect(() => {
+    if (invalidPrice) return;
     const controller = new AbortController();
+    const { signal } = controller;
     async function loadProducts() {
-        try {
-          const data = await fetchProductCards(searchParams, undefined, controller.signal);
-
-          setProducts(data.map((p) => ({
+      try {
+        const data = await fetchProductCards(new URLSearchParams(query), undefined, signal);
+        if (signal.aborted) return;
+        setResult({
+          query,
+          products: data.map(p => ({
             id: p.id,
             slug: p.slug,
             name: p.name,
             brand: p.brand ?? p.category ?? 'Unknown',
             price: p.price ?? 0,
             image: p.image || p.images?.[0] || PLACEHOLDER_IMAGE,
-            images: Array.isArray(p.images) ? p.images : [],
             rating: p.rating ?? undefined,
             badge: p.badge ?? undefined,
-          })));
-          setLoadState('done');
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          setLoadState('error');
-          console.error('Product fetch error:', error);
-        }
+          })),
+        });
+      } catch (error) {
+        if (signal.aborted) return;
+        setResult({ query, products: [], error: true });
+        console.error('Product fetch error:', error);
+      }
     }
-    void loadProducts();
-    return () => controller.abort();
-  }, [searchParams]);
-
-  // Hàm dùng chung để tạo URL mới và reload trang
-  const applyFiltersAndSort = (newSort?: string) => {
-    const newParams = new URLSearchParams();
-    filters.brands.forEach(b => newParams.append('brand', b));
-    filters.categories?.forEach(c => newParams.append('category', c));
-    if (filters.minPrice > 0) newParams.set('minPrice', filters.minPrice.toString());
-    if (filters.maxPrice < 300000000) newParams.set('maxPrice', filters.maxPrice.toString());
-    
-    const currentSearch = searchParams.get('search');
-    if (currentSearch) newParams.set('search', currentSearch);
-
-    // Lấy sort từ tham số truyền vào hoặc từ URL hiện tại
-    const sortValue = newSort !== undefined ? newSort : searchParams.get('sort');
-    if (sortValue) newParams.set('sort', sortValue);
-
-    setSearchParams(newParams);
-    setFiltersOpen(false);
-  };
-
-  // Định nghĩa hàm handleApplyFilters để cập nhật URL cho nút "LỌC SẢN PHẨM"
-  const handleApplyFilters = () => {
-    applyFiltersAndSort();
-  };
+    const timer = window.setTimeout(loadProducts, editingPrice ? 300 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, editingPrice, invalidPrice]);
 
   useEffect(() => {
     let isMounted = true;
@@ -119,7 +114,7 @@ export const ProductsPage = () => {
     return () => { isMounted = false; };
   }, []);
 
-  const productBrands = Array.from(new Set(products.map((p) => p.brand)));
+  const productBrands = Array.from(new Set([...filters.brands, ...products.map(p => p.brand)]));
 
   const brandOptions =
     brands.length > 0
@@ -144,14 +139,16 @@ export const ProductsPage = () => {
               <StoreIcon name={filtersOpen ? 'close' : 'down'} size={18} />
             </button>
             <div id="shop-filters" className={`mt-4 space-y-6 text-left lg:mt-0 lg:block ${filtersOpen ? 'block' : 'hidden'}`}>
-              <button onClick={handleApplyFilters} className="hidden w-full items-center justify-center gap-2 rounded-lg bg-stone-900 py-3 font-semibold text-white lg:flex">
-                <StoreIcon name="filter" size={20} />Lọc sản phẩm
-              </button>
+              <div className="flex items-center justify-between gap-2">
+                <span className="hidden items-center gap-2 font-semibold lg:flex"><StoreIcon name="filter" size={18} />Bộ lọc</span>
+                <span className="text-sm lg:hidden" role="status">{invalidPrice ? 'Giá chưa hợp lệ' : loading ? 'Đang lọc…' : result?.error ? 'Lỗi tải sản phẩm' : products.length + ' sản phẩm'}</span>
+                <button onClick={clearFilters} disabled={!hasFilters} className="text-sm font-semibold text-orange-800 enabled:hover:underline disabled:opacity-40">Xóa bộ lọc</button>
+              </div>
               {/* Categories */}
               <div>
                 <Categories
-                  selected={filters.categories ?? []}
-                  onChange={(cats) => setFilters({ ...filters, categories: cats })}
+                  selected={filters.categories}
+                  onChange={cats => updateFilter('category', cats)}
                 />
               </div>
 
@@ -169,14 +166,9 @@ export const ProductsPage = () => {
                         <input
                           type="checkbox"
                           checked={filters.brands.includes(brand)}
-                          onChange={(e) => {
-                            setFilters({
-                              ...filters,
-                              brands: e.target.checked
-                                ? [...filters.brands, brand]
-                                : filters.brands.filter((b) => b !== brand),
-                            });
-                          }}
+                          onChange={e => updateFilter('brand', e.target.checked
+                            ? [...filters.brands, brand]
+                            : filters.brands.filter(b => b !== brand))}
                           className="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500/20"
                         />
                         <span className="text-sm text-slate-900 group-hover:text-amber-600 transition-colors">{brand}</span>
@@ -197,33 +189,35 @@ export const ProductsPage = () => {
                     <div 
                       className="absolute h-2 bg-amber-600 rounded-full"
                       style={{
-                        left: `${(filters.minPrice / 300000000) * 100}%`,
-                        right: `${100 - (filters.maxPrice / 300000000) * 100}%`
+                        left: `${(filters.minPrice / MAX_PRICE) * 100}%`,
+                        right: `${100 - (filters.maxPrice / MAX_PRICE) * 100}%`
                       }}
                     />
                     <input
                       type="range"
                       min="0"
-                      max="300000000"
+                      max={MAX_PRICE}
                       step="1000000"
+                      aria-label="Thanh giá tối thiểu"
                       value={filters.minPrice}
                       onChange={(e) => {
-                        const val = Math.min(Number(e.target.value), filters.maxPrice - 1000000);
-                        setFilters({ ...filters, minPrice: val });
+                        const val = Math.min(Number(e.target.value), filters.maxPrice);
+                        updateFilter('minPrice', val === 0 ? [] : [String(val)]);
                       }}
-                      className="absolute w-full h-6 bg-transparent appearance-none pointer-events-none cursor-pointer m-0 top-0 [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-600 [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-runnable-track]:bg-transparent [&::-moz-range-track]:bg-transparent"
+                      className="absolute w-full h-6 bg-transparent appearance-none pointer-events-none cursor-pointer m-0 top-0 [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-600 [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-runnable-track]:bg-transparent [&::-moz-range-track]:bg-transparent [&::-moz-range-thumb]:pointer-events-auto"
                     />
                     <input
                       type="range"
                       min="0"
-                      max="300000000"
+                      max={MAX_PRICE}
                       step="1000000"
+                      aria-label="Thanh giá tối đa"
                       value={filters.maxPrice}
                       onChange={(e) => {
-                        const val = Math.max(Number(e.target.value), filters.minPrice + 1000000);
-                        setFilters({ ...filters, maxPrice: val });
+                        const val = Math.max(Number(e.target.value), filters.minPrice);
+                        updateFilter('maxPrice', val === MAX_PRICE ? [] : [String(val)]);
                       }}
-                      className="absolute w-full h-6 bg-transparent appearance-none pointer-events-none cursor-pointer m-0 top-0 [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-600 [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-runnable-track]:bg-transparent [&::-moz-range-track]:bg-transparent"
+                      className="absolute w-full h-6 bg-transparent appearance-none pointer-events-none cursor-pointer m-0 top-0 [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-5 [&::-webkit-slider-thumb]:h-5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-600 [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:shadow-md [&::-webkit-slider-runnable-track]:bg-transparent [&::-moz-range-track]:bg-transparent [&::-moz-range-thumb]:pointer-events-auto"
                     />
                   </div>
 
@@ -234,11 +228,13 @@ export const ProductsPage = () => {
                       <div className="relative">
                         <input
                           type="text"
-                          value={filters.minPrice.toLocaleString('vi-VN')}
+                          inputMode="numeric"
+                          aria-label="Giá tối thiểu"
+                          placeholder={(0).toLocaleString('vi-VN')}
+                          value={searchParams.has('minPrice') ? filters.minPrice.toLocaleString('vi-VN') : ''}
                           onChange={(e) => {
                             const rawValue = e.target.value.replace(/\D/g, '');
-                            const val = Math.min(Number(rawValue), 300000000);
-                            setFilters({ ...filters, minPrice: val });
+                            updateFilter('minPrice', rawValue ? [String(Math.min(Number(rawValue), MAX_PRICE))] : []);
                           }}
                           className="w-full text-xs font-semibold p-2 border border-slate-200 rounded focus:ring-1 focus:ring-amber-500 outline-none"
                         />
@@ -250,11 +246,13 @@ export const ProductsPage = () => {
                       <div className="relative">
                         <input
                           type="text"
-                          value={filters.maxPrice.toLocaleString('vi-VN')}
+                          inputMode="numeric"
+                          aria-label="Giá tối đa"
+                          placeholder={MAX_PRICE.toLocaleString('vi-VN')}
+                          value={searchParams.has('maxPrice') ? filters.maxPrice.toLocaleString('vi-VN') : ''}
                           onChange={(e) => {
                             const rawValue = e.target.value.replace(/\D/g, '');
-                            const val = Math.min(Number(rawValue), 300000000);
-                            setFilters({ ...filters, maxPrice: val });
+                            updateFilter('maxPrice', rawValue ? [String(Math.min(Number(rawValue), MAX_PRICE))] : []);
                           }}
                           className="w-full text-xs font-semibold p-2 border border-slate-200 rounded focus:ring-1 focus:ring-amber-500 outline-none"
                         />
@@ -263,8 +261,8 @@ export const ProductsPage = () => {
                     </div>
                   </div>
                 </div>
+                {invalidPrice && <p role="alert" className="mt-2 text-sm text-red-700">Giá tối thiểu không được lớn hơn giá tối đa.</p>}
               </div>
-              <button onClick={handleApplyFilters} className="w-full rounded-xl bg-stone-900 py-3 font-semibold text-white lg:hidden">Áp dụng bộ lọc</button>
             </div>
           </aside>
 
@@ -277,12 +275,12 @@ export const ProductsPage = () => {
               </div>}
             {/* Sort Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8 border-b border-slate-200 pb-4">
-              <span className="text-sm text-slate-600">Hiển thị {products.length} sản phẩm</span>
+              <span role="status" className="text-sm text-slate-600">{invalidPrice ? 'Kiểm tra khoảng giá' : loading ? 'Đang lọc…' : result?.error ? 'Lỗi tải sản phẩm' : 'Hiển thị ' + products.length + ' sản phẩm'}</span>
               <div className="flex items-center justify-between gap-1 sm:gap-4">
                 <label htmlFor="sort-products" className="text-sm text-slate-600 font-semibold">Sắp xếp theo:</label>
                 <select id="sort-products"
                   value={searchParams.get('sort') || 'popular'}
-                  onChange={(e) => applyFiltersAndSort(e.target.value)}
+                  onChange={e => updateFilter('sort', e.target.value === 'popular' ? [] : [e.target.value])}
                   className="min-w-0 max-w-[60%] sm:max-w-none bg-transparent border-none text-sm text-slate-900 focus:ring-0 cursor-pointer"
                 >
                   <option value="popular">Mới nhất</option>
@@ -292,19 +290,19 @@ export const ProductsPage = () => {
               </div>
             </div>
 
-            {loadState === 'loading' ? (
+            {loading && !products.length ? (
               <div className="catalog-loading" role="status" aria-label="Đang tải sản phẩm">
                 {Array.from({ length: 6 }, (_, i) => <div key={i} />)}
               </div>
-            ) : loadState === 'error' || !products.length ? (
+            ) : !loading && !invalidPrice && !products.length ? (
               <p className="catalog-message" role="status">
-                {loadState === 'error' ? 'Không thể tải sản phẩm.' : 'Chưa có sản phẩm phù hợp. Hãy thử từ khóa hoặc bộ lọc khác.'}
-                {loadState === 'error' ? <button onClick={() => window.location.reload()}>Thử lại</button>
-                  : <Link to="/products">Xóa bộ lọc</Link>}
+                {result?.error ? 'Không thể tải sản phẩm.' : 'Chưa có sản phẩm phù hợp. Hãy thử từ khóa hoặc bộ lọc khác.'}
+                {result?.error ? <button onClick={() => window.location.reload()}>Thử lại</button>
+                  : hasFilters ? <button onClick={clearFilters}>Xóa bộ lọc</button> : <Link to="/products">Xem tất cả</Link>}
               </p>
             ) : null}
-            <div className="grid grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-8 md:gap-8">
-              {products.map((product) => (
+            <div aria-busy={loading} className="grid grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-8 md:gap-8">
+              {!invalidPrice && products.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>

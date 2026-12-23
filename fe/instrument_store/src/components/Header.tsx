@@ -84,11 +84,19 @@ export function Header() {
   const [panel, setPanel] = useState<'products' | 'account' | 'search' | 'notifications' | null>(null);
   const drawer = useRef<HTMLDialogElement>(null);
   const header = useRef<HTMLElement>(null);
+  const catalogButton = useRef<HTMLButtonElement>(null);
+  const leaveTimer = useRef<number | undefined>(undefined);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const params = new URLSearchParams(location.search);
   const query = params.get('search') ?? '';
   const selectedCategory = location.pathname === '/products' ? params.get('category') : null;
   const close = () => { trigger.current = null; setPanel(null); drawer.current?.close(); };
+
+  const leaveCatalog = () => {
+    if (trigger.current !== catalogButton.current) return;
+    trigger.current = null;
+    setPanel(null);
+  };
 
   useEffect(() => {
     let active = true;
@@ -117,6 +125,7 @@ export function Header() {
       document.removeEventListener('focusin', dismiss);
       document.removeEventListener('keydown', escape);
       breakpoint.removeEventListener('change', close);
+      window.clearTimeout(leaveTimer.current);
     };
   }, []);
 
@@ -155,9 +164,25 @@ export function Header() {
         <Brand />
         <nav aria-label="Điều hướng chính" className="mh-nav">
           <NavLink to="/" end>Trang chủ</NavLink>
-          <div className="mh-catalog">
+          <div className="mh-catalog"
+            onPointerEnter={event => {
+              if (event.pointerType !== 'mouse') return;
+              window.clearTimeout(leaveTimer.current);
+              if (panel === null && catalogButton.current) toggle('products', catalogButton.current);
+            }}
+            onPointerLeave={event => {
+              if (event.pointerType !== 'mouse') return;
+              const catalog = event.currentTarget;
+              window.clearTimeout(leaveTimer.current);
+              leaveTimer.current = window.setTimeout(() => {
+                if (!catalog.querySelector(':focus-visible')) leaveCatalog();
+              }, 160);
+            }}
+            onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) leaveCatalog();
+            }}>
             <NavLink to="/products" className={location.pathname.startsWith('/product/') ? 'active' : undefined}>Sản phẩm</NavLink>
-            <button aria-label="Danh mục sản phẩm" aria-expanded={panel === 'products'} aria-controls="mh-categories"
+            <button ref={catalogButton} aria-label="Danh mục sản phẩm" aria-expanded={panel === 'products'} aria-controls="mh-categories"
               onClick={e => toggle('products', e.currentTarget)}><StoreIcon name="down" size={16} /></button>
             {panel === 'products' && <div className="mh-panel mh-categories" id="mh-categories">
               <Link className="mh-all" to="/products">Tất cả sản phẩm<StoreIcon name="arrow" size={18} /></Link>

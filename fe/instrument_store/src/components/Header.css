@@ -64,7 +64,8 @@
 .mh-search input::placeholder { color:#bdb8b1; }
 .mh-tools>.mh-search { width:clamp(190px,18vw,300px); margin-right:12px; }
 .mh-panel { position:absolute; z-index:2; top:calc(100% - 4px); border-radius:16px; border:1px solid var(--line); box-shadow:0 16px 50px #100b0538; background:#201e1b; padding:10px; max-height:calc(100dvh - 96px); overflow-y:auto; }
-.mh-categories { width:500px; left:-32px; }
+.mh-categories { width:500px; left:-32px; color:var(--ink); }
+.mh-categories a:is(:hover,:focus-visible) { background:var(--highlight); color:var(--accent); }
 .mh-categories>div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .mh-categories a { display:flex; justify-content:space-between; align-items:center; padding:13px 15px; border-radius:9px; font-size:14px; white-space:normal; overflow-wrap:anywhere; }
 .mh-categories .mh-all { color:var(--accent); border-radius:0; border-bottom:1px solid var(--line); margin-bottom:6px; font-weight:700; }
