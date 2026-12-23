@@ -23,6 +23,20 @@ class AcademyTest {
     }
 
     @Test
+    void adminCanAddUnpublishedTeacherWithoutSpecialtyOrPhoto() throws Exception {
+        var admin = token(UserRole.ADMIN);
+        var input = new AcademyController.TeacherInput("Giáo viên mới","",1,"","","",true,false);
+        mvc.perform(post("/admin/academy/teachers").header("Authorization",admin)
+                .header("Origin","http://localhost:5173").contentType("application/json")
+                .content(json.writeValueAsBytes(input)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin","http://localhost:5173"));
+        mvc.perform(get("/admin/academy").header("Authorization",admin))
+                .andExpect(jsonPath("$.teachers[?(@.name == 'Giáo viên mới' && @.experience == 1 && @.published == false)]").isNotEmpty());
+        postAs(admin,"/admin/academy/teachers",input,409);
+    }
+
+    @Test
     void onlyAdminManagesDirectoryAndPublishedProfilesAreOptIn() throws Exception {
         var admin = token(UserRole.ADMIN);
         var student = token(UserRole.STUDENT);

@@ -1,7 +1,7 @@
 import { downloadCalendar, inVietnam, lessonTime, monthlySchedule, weekDays, monthGrid, shiftMonth } from '../services/calendar';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { academy, dayLabel, type Course, type Enrollment, type Lesson, type Teacher, type Room, type Plan } from '../services/academy';
+import { academy, createTeacher, dayLabel, type Course, type Enrollment, type Lesson, type Teacher, type Room, type Plan } from '../services/academy';
 import { isAuthenticated } from '../services/auth';
 import { StoreIcon } from '../components/StoreIcon';
 import './Academy.css';
@@ -32,7 +32,7 @@ function useAction() {
     setBusy(true);
     setError('');
     try { await action(); }
-    catch (err) { setError(err instanceof TypeError ? 'Không thể kết nối. Vui lòng kiểm tra mạng và thử lại.' : err instanceof Error ? err.message : 'Không thể lưu.'); }
+    catch (err) { setError(err instanceof Error && !(err instanceof TypeError) ? err.message : 'Không thể xử lý dữ liệu. Vui lòng thử lại.'); }
     finally { setBusy(false); }
   }
   return {busy,run,warning:error && <p role="alert">{error}</p>};
@@ -444,10 +444,12 @@ function DirectoryForm({editor,plan,close,saved}:{
     const name = fields.get('name');
     run(async()=>{
       if (editor.type==='teacher') {
-        await academy('/admin/academy/teachers'+(teacher?'/'+teacher.id:''),teacher?'PUT':'POST',{
-          name,active,published,specialty:fields.get('specialty'),photo:fields.get('photo'),
-          experience:Number(fields.get('experience')),credentials:fields.get('credentials'),bio:fields.get('bio')
-        });
+        const input = {
+          name:String(name),active,published,specialty:String(fields.get('specialty')),photo:String(fields.get('photo')),
+          experience:Number(fields.get('experience')),credentials:String(fields.get('credentials')),bio:String(fields.get('bio'))
+        };
+        if (teacher) await academy('/admin/academy/teachers/'+teacher.id,'PUT',input);
+        else await createTeacher(input,plan.teachers);
       } else if (editor.type==='room') {
         await academy('/admin/academy/rooms'+(room?'/'+room.id:''),room?'PUT':'POST',{
           name,active,capacity:Number(fields.get('capacity'))
@@ -491,7 +493,7 @@ function DirectoryForm({editor,plan,close,saved}:{
       {!active && <p>Không thể xếp lịch mới. Các buổi đã xếp vẫn giữ nguyên, hãy kiểm tra lại lịch sắp tới.</p>}
     </>}
     {warning}
-    <button className="ac-primary" disabled={busy}>Lưu thay đổi</button>
+    <button className="ac-primary" disabled={busy}>{busy?'Đang lưu…':'Lưu thay đổi'}</button>
     <button type="button" disabled={busy} onClick={close}>Quay lại</button>
   </form>;
 }
