@@ -1,3 +1,4 @@
+import { StoreIcon } from '../components/StoreIcon';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { fetchCurrentUser, isAuthenticated, logout, updateCurrentUser, type CurrentUser } from '../services/auth';
@@ -9,7 +10,8 @@ const ROLE_LABELS: Record<CurrentUser['role'], string> = {
   ADMIN: 'Quản trị viên',
 };
 
-function formatDate(value: string) {
+function formatDate(value?: string | null) {
+  if (!value || !Number.isFinite(Date.parse(value))) return 'Chưa cập nhật';
   return new Intl.DateTimeFormat('vi-VN', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -207,21 +209,21 @@ export const ProfilePage = () => {
               className="flex items-center gap-4 rounded-2xl bg-white/10 px-4 py-3 font-semibold text-white shadow-lg transition"
               href="#profile-info"
             >
-              <span className="material-symbols-outlined text-lg">person</span>
+              <StoreIcon name="user" size="1em" className="inline-block shrink-0 text-lg" />
               Thông tin cá nhân
             </a>
             <Link
               className="flex items-center gap-4 rounded-2xl px-4 py-3 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white"
               to="/orders"
             >
-              <span className="material-symbols-outlined">history</span>
+              <StoreIcon name="schedule" size="1em" className="inline-block shrink-0 text-xl" />
               Lịch sử đơn hàng
             </Link>
             <Link
               className="flex items-center gap-4 rounded-2xl px-4 py-3 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white"
               to="/favorite"
             >
-              <span className="material-symbols-outlined">favorite</span>
+              <StoreIcon name="heart" size="1em" className="inline-block shrink-0 text-xl" />
               Danh sách yêu thích
             </Link>
             {user?.role === 'ADMIN' && (
@@ -229,7 +231,7 @@ export const ProfilePage = () => {
                 className="mt-3 flex items-center gap-4 rounded-2xl px-4 py-3 font-medium text-slate-300 transition hover:bg-white/5 hover:text-white"
                 to="/admin"
               >
-                <span className="material-symbols-outlined">admin_panel_settings</span>
+                <StoreIcon name="verify" size="1em" className="inline-block shrink-0 text-xl" />
                 Quản lý cửa hàng
               </Link>
             )}
@@ -239,7 +241,7 @@ export const ProfilePage = () => {
                 onClick={handleLogout}
                 className="flex w-full items-center gap-4 rounded-2xl px-4 py-3 text-left font-medium text-slate-300 transition hover:bg-red-500/10 hover:text-red-300"
               >
-                <span className="material-symbols-outlined">logout</span>
+                <StoreIcon name="logout" size="1em" className="inline-block shrink-0 text-xl" />
                 Đăng xuất
               </button>
             </div>
@@ -247,7 +249,7 @@ export const ProfilePage = () => {
         </aside>
 
         <div className="flex-1 space-y-8">
-          <section
+          <section data-reveal
             id="profile-info"
             className="rounded-3xl border border-white/80 bg-white/90 p-6 shadow-xl backdrop-blur sm:p-8"
           >

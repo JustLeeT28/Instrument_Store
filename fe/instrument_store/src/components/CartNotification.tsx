@@ -1,3 +1,4 @@
+import { StoreIcon } from './StoreIcon';
 import { useEffect, useState } from 'react';
 
 interface CartNotificationProps {
@@ -52,12 +53,7 @@ export const CartNotification: React.FC<CartNotificationProps> = ({
       >
         {/* Checkmark circle */}
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100">
-          <span
-            className="material-symbols-outlined text-emerald-600"
-            style={{ fontSize: '40px', fontVariationSettings: "'FILL' 1" }}
-          >
-            check_circle
-          </span>
+          <StoreIcon name="check_circle" size="1em" className="inline-block shrink-0 text-emerald-600 text-4xl" />
         </div>
 
         <p className="text-lg font-semibold text-slate-900">{message}</p>

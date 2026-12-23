@@ -1,3 +1,4 @@
+import { StoreIcon } from '../../components/StoreIcon';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createAdminBrand, deleteAdminBrand, fetchBrands, type Brand } from '../../services/brands';
 import { createAdminCategory, deleteAdminCategory, fetchCategories, type Category } from '../../services/categories';
@@ -150,7 +151,7 @@ export function CategoryManagement() {
 
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="relative w-full md:max-w-md">
-          <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-slate-400">search</span>
+          <StoreIcon name="search" size="1em" className="inline-block shrink-0 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-slate-400" />
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -187,7 +188,7 @@ export function CategoryManagement() {
                 disabled={saving === 'brand'}
                 className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <span className="material-symbols-outlined text-[18px]">add</span>
+                <StoreIcon name="add" size="1em" className="inline-block shrink-0 text-[18px]" />
                 Thêm
               </button>
             </div>
@@ -225,7 +226,7 @@ export function CategoryManagement() {
                 disabled={saving === 'category'}
                 className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                <span className="material-symbols-outlined text-[18px]">add</span>
+                <StoreIcon name="add" size="1em" className="inline-block shrink-0 text-[18px]" />
                 Thêm
               </button>
             </div>
@@ -288,7 +289,7 @@ function ItemRow({
         disabled={disabled}
         className="inline-flex shrink-0 items-center gap-2 rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <span className="material-symbols-outlined text-[18px]">delete</span>
+        <StoreIcon name="delete" size="1em" className="inline-block shrink-0 text-[18px]" />
         Xóa
       </button>
     </div>

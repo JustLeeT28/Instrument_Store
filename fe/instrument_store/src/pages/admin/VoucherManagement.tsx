@@ -1,3 +1,4 @@
+import { StoreIcon } from '../../components/StoreIcon';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   createAdminCoupon,
@@ -234,7 +235,7 @@ export function VoucherManagement() {
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="relative w-full md:max-w-md">
-            <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-slate-400">search</span>
+            <StoreIcon name="search" size="1em" className="inline-block shrink-0 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-slate-400" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -247,7 +248,7 @@ export function VoucherManagement() {
             onClick={handleCreate}
             className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-amber-700"
           >
-            <span className="material-symbols-outlined text-[18px]">add</span>
+            <StoreIcon name="add" size="1em" className="inline-block shrink-0 text-[18px]" />
             Thêm voucher
           </button>
         </div>
@@ -330,7 +331,7 @@ export function VoucherManagement() {
                           onClick={() => handleEdit(coupon)}
                           className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:text-amber-700"
                         >
-                          <span className="material-symbols-outlined text-[18px]">edit</span>
+                          <StoreIcon name="edit" size="1em" className="inline-block shrink-0 text-[18px]" />
                           Sửa
                         </button>
                         <button
@@ -339,7 +340,7 @@ export function VoucherManagement() {
                           disabled={saving}
                           className="inline-flex items-center gap-2 rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                          <span className="material-symbols-outlined text-[18px]">delete</span>
+                          <StoreIcon name="delete" size="1em" className="inline-block shrink-0 text-[18px]" />
                           Xóa
                         </button>
                       </div>
@@ -367,7 +368,7 @@ export function VoucherManagement() {
                 onClick={() => setEditing(null)}
                 className="rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
               >
-                <span className="material-symbols-outlined text-[22px]">close</span>
+                <StoreIcon name="close" size="1em" className="inline-block shrink-0 text-[22px]" />
               </button>
             </div>
 

@@ -1,3 +1,4 @@
+import { StoreIcon } from '../components/StoreIcon';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import type { FormEvent, ChangeEvent } from 'react';
 import { useState, useCallback } from 'react';
@@ -107,7 +108,7 @@ export const LoginPage = () => {
     <main className="min-h-screen bg-slate-50">
       <div className="grid min-h-screen grid-cols-1 lg:grid-cols-2">
         <section className="relative hidden overflow-hidden lg:block">
-          <img
+          <img onError={event => { event.currentTarget.hidden = true; }}
             className="absolute inset-0 h-full w-full object-cover"
             src="https://lh3.googleusercontent.com/aida-public/AB6AXuAcUlFfINaYs0hzV1wRFL7353a5l-zf82d0pMGMGlLS0JSsWuRjubNYRi_9USKzQvJkS04R-aA7WYw2HcjNtuwiNG34Fdm2crAiUIjHaoy7hVeckjlIcjg6QBRVnw2JR7ruXrl9n4xMKHW9qCg8MlPmImew8gGvSf4PtFH67WHdU2D32SDaoEN6WNxcgZDPjdgOYvGwMzLk4anXIKiR51kD_4SSeie1h6Jaxuil5tLaN_odgsSYPrz7oSC61v99lLzurrm5IMOqrhlw"
             alt="Không gian xưởng thủ công của Duy Nguyễn"
@@ -131,7 +132,7 @@ export const LoginPage = () => {
             to="/"
           >
             Trang chủ
-            <span className="material-symbols-outlined text-base">arrow_forward</span>
+            <StoreIcon name="arrow" size="1em" className="inline-block shrink-0 text-base" />
           </Link>
 
           <div className="w-full max-w-md text-left">
@@ -232,14 +233,12 @@ export const LoginPage = () => {
                 className="flex items-center justify-center gap-2 border border-slate-200 bg-white py-3 text-sm font-semibold text-slate-700 transition-colors hover:border-amber-300 hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={isSubmitting}
               >
-                <span className="material-symbols-outlined text-base">google</span>
                 Google
               </button>
               <button
                 className="flex items-center justify-center gap-2 border border-slate-200 bg-white py-3 text-sm font-semibold text-slate-700 transition-colors hover:border-amber-300 hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={isSubmitting}
               >
-                <span className="material-symbols-outlined text-base">ios</span>
                 Apple
               </button>
             </div>

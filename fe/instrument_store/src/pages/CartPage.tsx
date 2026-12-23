@@ -1,6 +1,8 @@
+import { StoreIcon } from '../components/StoreIcon';
+import { productImageProps } from '../components/productImage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { API_BASE } from '../services/api';
+import { fetchProductCards } from '../services/products';
 import { fetchCart, removeCartItem, updateCartItem, type CartItem, type CartResponse } from '../services/cart';
 import { CheckoutDialog } from '../components/CheckoutDialog';
 import type { Product } from '../components/ProductCard';
@@ -33,26 +35,10 @@ export const CartPage = () => {
         setError('');
         setLoading(true);
 
-        const [cartResponse, productsResponse] = await Promise.all([
+        const [cartResponse, productsData] = await Promise.all([
           fetchCart(),
-          fetch(`${API_BASE}/products`, { headers: { Accept: 'application/json' } }),
+          fetchProductCards().catch(() => []),
         ]);
-
-        if (!productsResponse.ok) {
-          throw new Error('Khong the tai san pham goi y');
-        }
-
-        const productsData = (await productsResponse.json()) as Array<{
-          id: string;
-          slug?: string;
-          name: string;
-          brand?: string | null;
-          category?: string | null;
-          price?: number;
-          rating?: number | null;
-          badge?: string | null;
-          image?: string | null;
-        }>;
 
         if (!mounted) return;
 
@@ -183,7 +169,7 @@ export const CartPage = () => {
             <Link to="/" className="transition-colors hover:text-amber-700">
               Trang chủ
             </Link>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+            <StoreIcon name="chevron_right" size="1em" className="inline-block shrink-0 text-[14px]" />
             <span className="text-slate-900">Giỏ hàng</span>
           </nav>
           <h1 className="font-['Noto_Serif'] text-4xl font-semibold tracking-tight text-slate-950 md:text-5xl">
@@ -205,7 +191,7 @@ export const CartPage = () => {
             {loading ? (
               <div className="rounded-2xl border border-white/70 bg-white/90 p-8 shadow-[0_8px_30px_rgba(15,23,42,0.05)] backdrop-blur">
                 <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Đang tải giỏ hàng</p>
-                <p className="mt-2 text-slate-600">Đang tải đơn hàng...</p>
+                <p className="mt-2 text-slate-600">Đang tải đơn hàng...</p>
               </div>
             ) : cartItems.length > 0 ? (
               <>
@@ -217,9 +203,9 @@ export const CartPage = () => {
                     className="flex h-5 w-5 items-center justify-center rounded border border-slate-400 bg-white transition-colors hover:border-amber-600"
                   >
                     {allSelected ? (
-                      <span className="material-symbols-outlined text-[16px] text-amber-700">check</span>
+                      <StoreIcon name="check" size="1em" className="inline-block shrink-0 text-[16px] text-amber-700" />
                     ) : someSelected ? (
-                      <span className="material-symbols-outlined text-[16px] text-amber-500">remove</span>
+                      <StoreIcon name="remove" size="1em" className="inline-block shrink-0 text-[16px] text-amber-500" />
                     ) : null}
                   </button>
                   <span className="text-sm font-semibold text-slate-700">
@@ -255,7 +241,7 @@ export const CartPage = () => {
                           }`}
                         >
                           {isSelected && (
-                            <span className="material-symbols-outlined text-[16px] text-white">check</span>
+                            <StoreIcon name="check" size="1em" className="inline-block shrink-0 text-[16px] text-white" />
                           )}
                         </button>
                       </div>
@@ -263,7 +249,7 @@ export const CartPage = () => {
                       <div className="flex-shrink-0 self-start">
                         <div className="h-28 w-28 overflow-hidden rounded-xl bg-slate-100 md:h-36 md:w-36">
                           <img
-                            src={image}
+                            {...productImageProps(image, 'cart')}
                             alt={product.name}
                             className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                           />
@@ -292,7 +278,7 @@ export const CartPage = () => {
                             disabled={savingId === product.id}
                             className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-slate-500 transition-colors hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                           >
-                            <span className="material-symbols-outlined text-[18px]">close</span>
+                            <StoreIcon name="close" size="1em" className="inline-block shrink-0 text-[18px]" />
                             Xóa
                           </button>
                         </div>
@@ -315,7 +301,7 @@ export const CartPage = () => {
                                 className="text-slate-500 transition-colors hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50"
                                 aria-label={`Giảm số lượng ${product.name}`}
                               >
-                                <span className="material-symbols-outlined text-[18px]">remove</span>
+                                <StoreIcon name="remove" size="1em" className="inline-block shrink-0 text-[18px]" />
                               </button>
                               <span className="w-7 text-center text-sm font-semibold text-slate-900">
                                 {item.quantity}
@@ -327,7 +313,7 @@ export const CartPage = () => {
                                 className="text-slate-500 transition-colors hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50"
                                 aria-label={`Tăng số lượng ${product.name}`}
                               >
-                                <span className="material-symbols-outlined text-[18px]">add</span>
+                                <StoreIcon name="add" size="1em" className="inline-block shrink-0 text-[18px]" />
                               </button>
                             </div>
                           </div>
@@ -354,7 +340,7 @@ export const CartPage = () => {
                   to="/products"
                   className="mt-6 inline-flex items-center gap-2 rounded-full border border-slate-900 px-5 py-3 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-900 hover:text-white"
                 >
-                  <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+                  <StoreIcon name="arrow_back" size="1em" className="inline-block shrink-0 text-[18px]" />
                   Tiếp tục mua sắm
                 </Link>
               </div>
@@ -365,7 +351,7 @@ export const CartPage = () => {
                 to="/products"
                 className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 transition-colors hover:text-amber-700"
               >
-                <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+                <StoreIcon name="arrow_back" size="1em" className="inline-block shrink-0 text-[20px]" />
                 Tiếp tục mua sắm
               </Link>
 
@@ -419,7 +405,7 @@ export const CartPage = () => {
                 className="flex w-full items-center justify-center gap-3 rounded-full bg-slate-950 px-6 py-4 text-sm font-bold uppercase tracking-[0.18em] text-white shadow-lg transition-all hover:bg-slate-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Tiếp tục thanh toán ({selectedCount})
-                <span className="material-symbols-outlined text-[18px]">lock</span>
+                <StoreIcon name="lock" size="1em" className="inline-block shrink-0 text-[18px]" />
               </button>
 
               <p className="mt-3 text-center text-sm leading-5 text-slate-600">
@@ -427,15 +413,15 @@ export const CartPage = () => {
               </p>
               <div className="mt-8 space-y-3 text-sm text-slate-600">
                 <div className="flex items-center gap-3">
-                  <span className="material-symbols-outlined text-[20px] text-amber-700">verified_user</span>
+                  <StoreIcon name="verify" size="1em" className="inline-block shrink-0 text-[20px] text-amber-700" />
                   <span>Thanh toán bảo mật 100%</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="material-symbols-outlined text-[20px] text-amber-700">local_shipping</span>
+                  <StoreIcon name="truck" size="1em" className="inline-block shrink-0 text-[20px] text-amber-700" />
                   <span>Giao hàng thủ công chuyên nghiệp</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="material-symbols-outlined text-[20px] text-amber-700">workspace_premium</span>
+                  <StoreIcon name="verify" size="1em" className="inline-block shrink-0 text-[20px] text-amber-700" />
                   <span>Bảo hành 5 năm chính hãng</span>
                 </div>
               </div>
@@ -459,7 +445,7 @@ export const CartPage = () => {
                   style={{ animationDelay: `${index * 100}ms` }}
                 >
                   <div className="aspect-square overflow-hidden bg-slate-100">
-                    <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                    <img {...productImageProps(item.image, 'card')} alt={item.name} className="h-full w-full object-cover" />
                   </div>
                   <div className="p-5">
                     <p className="text-[12px] font-bold uppercase tracking-[0.18em] text-slate-500">

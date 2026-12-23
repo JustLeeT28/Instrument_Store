@@ -10,6 +10,7 @@ import com.store.be_api.product.dto.ProductDto;
 import com.store.be_api.product.dto.ProductUpdateRequest;
 import java.math.BigDecimal;
 import com.store.be_api.review.ReviewService;
+import com.store.be_api.review.dto.ReviewDto;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -36,8 +37,7 @@ public class ProductService {
     private static final String PLACEHOLDER_IMAGE = "https://via.placeholder.com/600x800?text=No+Image";
 
     public List<ProductDto> listAll() {
-        return productRepository.findAll().stream().map(this::toDto)
-            .collect(Collectors.toList());
+        return toDtos(productRepository.findAll());
     }
 
     public List<ProductDto> searchProducts(String search, List<String> brands, List<String> categories, Double minPrice, Double maxPrice, String sort) {
@@ -55,8 +55,7 @@ public class ProductService {
             stream = stream.sorted(Comparator.comparing((Product p) -> p.getBasePrice().doubleValue()).reversed());
         }
 
-        return stream.map(this::toDto)
-            .collect(Collectors.toList());
+        return toDtos(stream.toList());
     }
 
     public ProductDto getById(UUID id) {
@@ -233,7 +232,16 @@ public class ProductService {
         return slug.isBlank() ? "san-pham" : slug;
     }
 
+    private List<ProductDto> toDtos(List<Product> products) {
+        var reviews = reviewService.reviewsByProduct(products.stream().map(Product::getId).toList());
+        return products.stream().map(p -> toDto(p, reviews.getOrDefault(p.getId(), List.of()))).toList();
+    }
+
     private ProductDto toDto(Product p) {
+        return toDto(p, reviewService.getProductReviews(p.getId()));
+    }
+
+    private ProductDto toDto(Product p, List<ReviewDto> reviews) {
         List<String> imageUrls = p.getImages() == null
                 ? List.of()
                 : p.getImages().stream()
@@ -277,7 +285,7 @@ public class ProductService {
                 .image(imageUrls.isEmpty() ? PLACEHOLDER_IMAGE : imageUrls.get(0))
                 .images(imageUrls)
                 .specs(specsList)
-                .reviews(reviewService.getProductReviews(p.getId()))
+                .reviews(reviews)
                 .build();
     }
 }

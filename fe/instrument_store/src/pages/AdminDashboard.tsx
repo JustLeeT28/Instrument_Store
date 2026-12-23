@@ -58,14 +58,14 @@ export function AdminDashboard() {
         </div>
         <nav aria-label="Quản trị" id="admin-nav" onClick={e => { if ((e.target as Element).closest('a')) setOpen(false); }}
           className={`space-y-1 p-3 text-sm lg:block ${open ? 'block' : 'hidden'}`}>
-          <NavLink to="/admin" end className={navClass}>Tổng quan</NavLink>
-          <NavLink to="/admin/users" className={navClass}>Quản lý tài khoản</NavLink>
-          <NavLink to="/admin/academy" className={navClass}>Khóa học &amp; Lịch học</NavLink>
-          <NavLink to="/admin/products" className={navClass}>Quản lý sản phẩm</NavLink>
-          <NavLink to="/admin/categories" className={navClass}>Quản lý danh mục</NavLink>
-          <NavLink to="/admin/vouchers" className={navClass}>Quản lý voucher</NavLink>
-          <NavLink to="/admin/orders" className={navClass}>Quản lý đơn hàng</NavLink>
-          <NavLink to="/admin/cancellations" className={navClass}>Hủy đơn &amp; Hoàn tiền
+          <NavLink to="/admin" end className={navClass}><StoreIcon name="grid" size={18} />Tổng quan</NavLink>
+          <NavLink to="/admin/users" className={navClass}><StoreIcon name="user" size={18} />Quản lý tài khoản</NavLink>
+          <NavLink to="/admin/academy" className={navClass}><StoreIcon name="calendar" size={18} />Khóa học &amp; Lịch học</NavLink>
+          <NavLink to="/admin/products" className={navClass}><StoreIcon name="music" size={18} />Quản lý sản phẩm</NavLink>
+          <NavLink to="/admin/categories" className={navClass}><StoreIcon name="menu" size={18} />Quản lý danh mục</NavLink>
+          <NavLink to="/admin/vouchers" className={navClass}><StoreIcon name="verify" size={18} />Quản lý voucher</NavLink>
+          <NavLink to="/admin/orders" className={navClass}><StoreIcon name="orders" size={18} />Quản lý đơn hàng</NavLink>
+          <NavLink to="/admin/cancellations" className={navClass}><StoreIcon name="support" size={18} />Hủy đơn &amp; Hoàn tiền
             {pending > 0 && <span className="ml-1 rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-900">{pending}</span>}
           </NavLink>
           <NavLink to="/" className="block rounded p-2 hover:bg-gray-50">Quay về trang chủ</NavLink>

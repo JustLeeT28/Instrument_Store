@@ -1,75 +1,32 @@
-export const Footer = () => {
-  return (
-    <footer className="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-50 font-noto-serif text-sm tracking-wide w-full mt-24 border-t border-slate-200 dark:border-slate-800">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-16 py-10 md:py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 md:gap-12">
-        <div className="col-span-1 md:col-span-1">
-          <span className="text-xl font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-3 mb-6">
-            <img src="/duy-nguyen.png" alt="" width="64" height="64" className="rounded-full" loading="lazy" />
-            Duy Nguyễn
-          </span>
-          <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-6">
-            Đánh thức linh hồn âm thanh bằng công nghệ hiện đại và nghệ thuật chế tác thủ công bằng tình yêu và sự tần tụy </p>
-          <div className="flex gap-4">
-            <span className="material-symbols-outlined text-xl text-slate-400 hover:text-amber-600 cursor-pointer transition-colors">
-              share
-            </span>
-            <span className="material-symbols-outlined text-xl text-slate-400 hover:text-amber-600 cursor-pointer transition-colors">
-              public
-            </span>
-            <span className="material-symbols-outlined text-xl text-slate-400 hover:text-amber-600 cursor-pointer transition-colors">
-              mail
-            </span>
-          </div>
-        </div>
+import { Link } from 'react-router-dom';
+import { StoreIcon } from './StoreIcon';
 
-        <div>
-          <h3 className="font-semibold text-slate-900 dark:text-slate-50 mb-4">Di sản</h3>
-          <ul className="space-y-3">
-            <li>
-              <a href="#" className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
-                Chế tác thủ công
-              </a>
-            </li>
-            <li>
-              <a href="#" className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
-                Showroom
-              </a>
-            </li>
-          </ul>
+export const Footer = () => (
+  <footer className="site-footer">
+    <div className="store-wrap">
+      <div className="footer-links">
+        <div className="footer-brand">
+          <Link to="/">Duy <em>Nguyễn</em></Link>
+          <p>Nhạc cụ và lớp học âm nhạc</p>
         </div>
-
-        <div>
-          <h3 className="font-semibold text-slate-900 dark:text-slate-50 mb-4">Hỗ trợ</h3>
-          <ul className="space-y-3">
-            <li>
-              <a href="#" className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
-                Hỗ trợ
-              </a>
-            </li>
-            <li>
-              <a href="#" className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
-                Bản tin
-              </a>
-            </li>
-          </ul>
-        </div>
-
-        <div>
-          <h3 className="font-semibold text-slate-900 dark:text-slate-50 mb-4">Pháp lý</h3>
-          <ul className="space-y-3">
-            <li>
-              <a href="#" className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
-                Quyền riêng tư
-              </a>
-            </li>
-            <li>
-              <a href="#" className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors">
-                Điều khoản
-              </a>
-            </li>
-          </ul>
-        </div>
+        <nav aria-label="Cửa hàng">
+          <h3>Cửa hàng</h3>
+          <Link to="/products">Tất cả nhạc cụ</Link>
+          <Link to="/favorite">Yêu thích</Link>
+          <Link to="/cart">Giỏ hàng</Link>
+        </nav>
+        <nav aria-label="Học viện">
+          <h3>Học viện</h3>
+          <Link to="/courses">Khóa học</Link>
+          <Link to="/schedule">Lịch học</Link>
+        </nav>
+        <nav aria-label="Tài khoản">
+          <h3>Tài khoản</h3>
+          <Link to="/profile">Hồ sơ</Link>
+          <Link to="/orders">Đơn hàng</Link>
+        </nav>
       </div>
-    </footer>
-  );
-};
+      <div className="footer-base">© {new Date().getFullYear()} Duy Nguyễn <StoreIcon name="music" size={18} /></div>
+    </div>
+  </footer>
+);

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { StoreIcon } from '../components/StoreIcon';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { API_BASE } from '../services/api';
 import type { ProductItem } from '../services/products';
 import { isAuthenticated } from '../services/auth';
@@ -7,9 +8,22 @@ import { addFavorite, fetchFavoriteStatus, removeFavorite } from '../services/fa
 import { addCartItem } from '../services/cart';
 import { CartNotification } from '../components/CartNotification';
 
-import { PLACEHOLDER_IMAGE, showImageFallback } from '../components/productImage';
+import { PLACEHOLDER_IMAGE, productImageProps } from '../components/productImage';
+
+import './ProductDetailPage.css';
+
+const specLabels: Record<string, string> = {
+  top: 'Mặt đàn', size: 'Kích thước', bridge: 'Ngựa đàn', finish: 'Lớp hoàn thiện',
+  strings: 'Dây đàn', back_side: 'Lưng và hông', body_shape: 'Dáng đàn',
+  fingerboard: 'Mặt phím', neck_material: 'Cần đàn', tuning_machines: 'Khóa đàn',
+};
+
+const formatPrice = (value: number) => value.toLocaleString('vi-VN') + ' ₫';
 
 export const ProductDetailPage = () => {
+  const preview = useRef<HTMLDialogElement>(null);
+  const [zoomed, setZoomed] = useState(false);
+  const [quantity, setQuantity] = useState(1);
   const { slug } = useParams();
   const navigate = useNavigate();
   const [product, setProduct] = useState<ProductItem | null>(null);
@@ -28,6 +42,11 @@ export const ProductDetailPage = () => {
       if (!slug) return;
       try {
         setLoading(true);
+        setQuantity(1);
+        setIsFavorite(false);
+        setFavoriteLoading(false);
+        setFavoriteError(null);
+        setProduct(null);
         const resp = await fetch(`${API_BASE}/products/slug/${encodeURIComponent(slug)}`);
         if (!resp.ok) throw new Error('Product not found');
         const data = await resp.json();
@@ -36,14 +55,19 @@ export const ProductDetailPage = () => {
           : [data.image || PLACEHOLDER_IMAGE];
         if (mounted) {
           setProduct({ ...data, image: data.image ?? images[0], images });
-          setSelectedImage(data.image ?? images[0]);
+          setSelectedImage(data.image || images[0]);
+          setLoading(false);
         }
 
         if (mounted && isAuthenticated()) {
           try {
-            setIsFavorite(await fetchFavoriteStatus(data.id));
+            setFavoriteLoading(true);
+            const favorite = await fetchFavoriteStatus(data.id);
+            if (mounted) setIsFavorite(favorite);
           } catch (favoriteStatusError) {
             console.error('Failed to load favorite status', favoriteStatusError);
+          } finally {
+            if (mounted) setFavoriteLoading(false);
           }
         }
       } catch (e) {
@@ -77,7 +101,7 @@ export const ProductDetailPage = () => {
       }
     } catch (err) {
       setIsFavorite(!nextFavorite);
-      setFavoriteError(err instanceof Error ? err.message : 'Khong cap nhat duoc yeu thich');
+      setFavoriteError(err instanceof Error ? err.message : 'Không cập nhật được danh sách yêu thích');
     } finally {
       setFavoriteLoading(false);
     }
@@ -89,7 +113,7 @@ export const ProductDetailPage = () => {
      try {
        setCartLoading(true);
        setNotificationMessage('');
-       await addCartItem(product.id, 1);
+       await addCartItem(product.id, quantity);
        setNotificationMessage('Đã thêm vào giỏ hàng');
        setShowNotification(true);
      } catch (err) {
@@ -104,177 +128,108 @@ export const ProductDetailPage = () => {
   if (!product) return <div className="p-8">Sản phẩm không tồn tại.</div>;
   const available = product.availableQty ?? product.stockQty;
 
-  const productImages = Array.isArray(product.images) && product.images.length > 0
-    ? product.images
-    : [product.image || PLACEHOLDER_IMAGE];
+  const soldOut = available != null && available <= 0;
+  const images = [...new Set([product.image, ...(product.images ?? [])].filter((url): url is string => !!url))];
+  const specs = (Array.isArray(product.specs)
+    ? product.specs
+    : Object.entries(product.specs ?? {}).map(([key, value]) => ({ key, value: String(value) })))
+    .filter(spec => spec.key && spec.value);
+  const categoryLink = product.category ? '/products?category=' + encodeURIComponent(product.category) : '/products';
 
   return (
-    <div className="min-h-screen bg-white">
-      <main className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-16 py-12 md:py-20">
-        {/* Breadcrumbs */}
-        <nav className="mb-8 flex flex-wrap items-center gap-2 text-slate-600 font-sm">
-          <a href="#" className="hover:text-slate-900">
-            Cửa hàng
-          </a>
-          <span className="material-symbols-outlined text-sm">chevron_right</span>
-          <a href="#" className="hover:text-slate-900">
-            Đàn Guitar
-          </a>
-          <span className="material-symbols-outlined text-sm">chevron_right</span>
-          <span className="text-slate-900">{product.name}</span>
-        </nav>
+    <main className="product-detail">
+      <nav className="detail-crumbs" aria-label="Đường dẫn">
+        <Link to="/products">Cửa hàng</Link>
+        {product.category && <>
+          <StoreIcon name="chevron_right" size={14} />
+          <Link to={categoryLink}>{product.category}</Link>
+        </>}
+        <StoreIcon name="chevron_right" size={14} />
+        <span aria-current="page">{product.name}</span>
+      </nav>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Product Gallery */}
-          <div className="lg:col-span-7">
-            <div className="grid grid-cols-2 gap-3 sm:gap-4">
-              <div className="col-span-2 aspect-[4/5] bg-slate-100 rounded-lg overflow-hidden group">
-                <img
-                  className="w-full h-full object-contain p-6 transition-transform duration-700 group-hover:scale-105"
-                  src={selectedImage} onError={showImageFallback}
-                  alt={product.name}
-                />
-              </div>
-              {productImages.length > 1 && productImages.map((image: string, index: number) => (
-                <button
-                  key={`${image}-${index}`}
-                  type="button"
-                  onClick={() => setSelectedImage(image)}
-                  className={`aspect-[4/3] overflow-hidden rounded-lg border bg-slate-100 ${
-                    selectedImage === image ? 'border-amber-600 ring-2 ring-amber-600/20' : 'border-slate-200'
-                  }`}
-                  aria-label={`Xem anh san pham ${index + 1}`}
-                >
-                  <img className="h-full w-full object-contain p-2" src={image} onError={showImageFallback} alt={`${product.name} ${index + 1}`} />
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Product Info */}
-          <div className="lg:col-span-5 flex flex-col space-y-8 lg:sticky lg:top-32 h-fit">
-            <div className="space-y-4">
-              {product.badge && (
-                <span className="inline-block bg-amber-100 text-amber-700 px-3 py-1 rounded-full text-xs font-semibold">
-                  {product.badge}
-                </span>
-              )}
-              <h1 className="text-4xl font-bold text-slate-900">{product.name}</h1>
-
-              <div className="flex items-center space-x-2">
-                <div className="flex text-amber-500">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <span key={i} className="material-symbols-outlined text-lg" style={{ fontVariationSettings: "'FILL' 1" }}>
-                      star
-                    </span>
-                  ))}
-                </div>
-                <span className="text-sm text-slate-600">
-                  {product.rating ? `${product.rating} ` : ''}Đánh giá
-                </span>
-              </div>
-
-              <p className="break-words text-3xl md:text-5xl font-bold text-amber-700 text-center">
-                <span>{(product.price ?? 0).toLocaleString()}</span>
-                <span className="inline-block text-sm underline transform -translate-y-2 ml-2">đ</span>
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              <h3 className="text-xs font-semibold uppercase tracking-widest text-slate-900">Câu chuyện sản phẩm</h3>
-              <p className="text-base text-slate-700 leading-relaxed">{product.description}</p>
-            </div>
-
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row gap-4">
-                <button
-                  onClick={handleAddToCart}
-                  disabled={cartLoading || available === 0}
-                  className="flex-grow bg-slate-900 text-white font-semibold py-4 md:py-5 rounded-lg active:scale-[0.98] transition-all hover:bg-slate-800 shadow-lg flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  <span className="material-symbols-outlined">shopping_bag</span>
-                  <span>{available === 0 ? 'Tạm hết hàng' : cartLoading ? 'Đang thêm...' : 'Thêm vào giỏ hàng'}</span>
-                </button>
-                <button 
-                  onClick={handleFavoriteClick}
-                  disabled={favoriteLoading}
-                  className={`px-6 border-2 rounded-lg transition-all active:scale-[0.98] flex items-center justify-center disabled:opacity-60 ${
-                    isFavorite
-                      ? 'border-red-500 bg-red-50 text-red-600 hover:bg-red-100'
-                      : 'border-slate-300 text-slate-900 hover:bg-slate-50'
-                  }`}
-                  aria-label={isFavorite ? 'Xoa khoi danh sach yeu thich' : 'Them vao danh sach yeu thich'}
-                >
-                  <span className="material-symbols-outlined" style={{ fontVariationSettings: isFavorite ? "'FILL' 1" : undefined }}>
-                    favorite
-                  </span>
-                </button>
-              </div>
-              {favoriteError && <p className="text-center text-xs text-red-600">{favoriteError}</p>}
-              <p className="text-center text-xs text-slate-600 flex items-center justify-center gap-2">
-                <span className="material-symbols-outlined text-sm">local_shipping</span> Miễn phí Vận chuyển Toàn cầu & Bảo hiểm
-              </p>
-            </div>
-
-            {/* Specifications */}
-            <div className="border border-slate-300 rounded-2xl overflow-hidden">
-              <div className="bg-slate-100 px-6 py-4 border-b border-slate-300">
-                <h3 className="text-xs font-semibold uppercase tracking-widest text-slate-900">Thông số kỹ thuật</h3>
-              </div>
-              <div className="divide-y divide-slate-200">
-                {product.specs && (
-                  Array.isArray(product.specs)
-                    ? product.specs.map((spec, idx) => (
-                        <div key={idx} className={`grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-0 px-6 py-4 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
-                          <span className="text-xs text-slate-600 font-semibold">{spec.key}</span>
-                          <span className="sm:col-span-2 text-sm text-slate-900">{spec.value}</span>
-                        </div>
-                      ))
-                    : Object.entries(product.specs).map(([key, value], idx) => (
-                        <div key={idx} className={`grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-0 px-6 py-4 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}`}>
-                          <span className="text-xs text-slate-600 font-semibold">{key}</span>
-                          <span className="sm:col-span-2 text-sm text-slate-900">{String(value)}</span>
-                        </div>
-                      ))
-                )}
-              </div>
-            </div>
-          </div>
+      <div className="detail-overview">
+        <div className="detail-gallery">
+          <button type="button" className="detail-photo" aria-label="Phóng to ảnh sản phẩm"
+            onClick={() => preview.current?.showModal()}>
+            <img {...productImageProps(selectedImage, 'detail')} alt={product.name} />
+            <span><StoreIcon name="expand" size={18} /></span>
+          </button>
+          {images.length > 1 && <div className="detail-thumbs">
+            {images.map((image, index) => (
+              <button key={image} type="button" aria-pressed={selectedImage === image}
+                onClick={() => setSelectedImage(image)} aria-label={`Xem ảnh sản phẩm ${index + 1}`}>
+                <img {...productImageProps(image, 'thumbnail')} alt="" />
+              </button>
+            ))}
+          </div>}
         </div>
 
-        {/* Audio Sample */}
-        <section className="mt-16 md:mt-20 p-6 md:p-12 bg-slate-900 text-white rounded-3xl overflow-hidden relative">
-          <div className="absolute inset-0 bg-gradient-to-r from-amber-600/20 to-transparent pointer-events-none"></div>
-          <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-8">
-            <div className="space-y-2">
-              <h2 className="text-2xl font-bold">Trải nghiệm Tâm hồn</h2>
-              <p className="text-white/80">Được ghi âm trực tiếp tại studio của chúng tôi bằng cặp micro U47 cổ điển.</p>
+        <div className="detail-info">
+          <div className="detail-heading">
+            <div className="detail-meta">
+              {product.brand && <Link to={'/products?brand=' + encodeURIComponent(product.brand)}>{product.brand}</Link>}
+              {product.badge && <strong>{product.badge}</strong>}
+              {available != null && <span className={soldOut ? 'sold-out' : 'in-stock'}>
+                {soldOut ? 'Hết hàng' : 'Còn hàng'}
+              </span>}
             </div>
-            <div className="flex-grow max-w-xl w-full">
-              <div className="flex items-end gap-1 h-12 mb-4">
-                <div className="flex-grow bg-white/20 h-1 rounded-full relative">
-                  <div className="absolute top-0 left-0 h-full w-1/3 bg-amber-500 rounded-full"></div>
-                </div>
-              </div>
-              <div className="flex justify-between text-xs opacity-60">
-                <span>0:45</span>
-                <span>2:15</span>
-              </div>
-            </div>
-            <button className="w-16 h-16 rounded-full bg-amber-500 text-slate-900 flex items-center justify-center hover:scale-110 transition-transform flex-shrink-0">
-              <span className="material-symbols-outlined text-4xl" style={{ fontVariationSettings: "'FILL' 1" }}>
-                play_arrow
-              </span>
-            </button>
+            <h1>{product.name}</h1>
+            {Number(product.rating) > 0 && <p className="detail-rating">
+              <StoreIcon name="star" size={16} /> {product.rating} / 5
+              {!!product.reviewCount && <span>({product.reviewCount} đánh giá)</span>}
+            </p>}
+            <p className="detail-price">{formatPrice(product.price)}</p>
+            {product.description && <p className="detail-description">{product.description}</p>}
           </div>
-        </section>
-      </main>
+          <div className="detail-buy">
+            {!soldOut && <div className="detail-count">
+              <span>Số lượng</span>
+              <div>
+                <button type="button" aria-label="Giảm số lượng" disabled={quantity <= 1 || cartLoading}
+                  onClick={() => setQuantity(quantity - 1)}><StoreIcon name="remove" size={16} /></button>
+                <output aria-label="Số lượng">{quantity}</output>
+                <button type="button" aria-label="Tăng số lượng" disabled={cartLoading || (available != null && quantity >= available)}
+                  onClick={() => setQuantity(quantity + 1)}><StoreIcon name="add" size={16} /></button>
+              </div>
+              {quantity > 1 && <strong aria-live="polite">{formatPrice(product.price * quantity)}</strong>}
+            </div>}
+            <div className="detail-actions">
+              <button type="button" onClick={handleAddToCart} disabled={cartLoading || soldOut}>
+                <StoreIcon name="bag" size={20} />
+                {soldOut ? 'Tạm hết hàng' : cartLoading ? 'Đang thêm…' : 'Thêm vào giỏ hàng'}
+              </button>
+              <button type="button" onClick={handleFavoriteClick} disabled={favoriteLoading}
+                aria-pressed={isFavorite} aria-label={isFavorite ? 'Xóa khỏi danh sách yêu thích' : 'Thêm vào danh sách yêu thích'}>
+                <StoreIcon name="heart" size={22} filled={isFavorite} />
+              </button>
+            </div>
+            {favoriteError && <p role="alert" className="mt-2 text-red-700">{favoriteError}</p>}
+          </div>
+        </div>
+      </div>
 
-      <CartNotification
-        message={notificationMessage}
-        visible={showNotification}
-        onClose={() => setShowNotification(false)}
-      />
-    </div>
+      {specs.length > 0 && <section className="detail-specs">
+        <h2><StoreIcon name="filter" size={20} />Thông số kỹ thuật</h2>
+        <dl>
+          {specs.map(({ key, value }, index) => (
+            <div key={key + index}>
+              <dt>{specLabels[key.toLowerCase()] ?? key.replaceAll('_', ' ')}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>}
+
+      <dialog className="detail-preview" ref={preview} aria-label={product.name} onClose={() => setZoomed(false)}
+        onClick={event => { if (event.target === event.currentTarget) preview.current?.close(); }}>
+        <button type="button" onClick={() => preview.current?.close()} aria-label="Đóng ảnh"><StoreIcon name="close" /></button>
+        <button type="button" className="detail-zoom" aria-label={zoomed ? 'Thu nhỏ' : 'Xem chi tiết ảnh'}
+          aria-pressed={zoomed} onClick={() => setZoomed(!zoomed)}>
+          <img {...productImageProps(selectedImage, 'detail')} sizes={zoomed ? '1600px' : '96vw'} loading="lazy" fetchPriority="low" alt={product.name} />
+        </button>
+      </dialog>
+      <CartNotification message={notificationMessage} visible={showNotification} onClose={() => setShowNotification(false)} />
+    </main>
   );
 };

@@ -1,3 +1,4 @@
+import { StoreIcon } from '../components/StoreIcon';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { fetchFavorites, removeFavorite, type FavoriteProduct } from '../services/favorites';
@@ -96,14 +97,14 @@ export const FavoritePage = () => {
                 onClick={() => handleRemove(item.id)}
                 aria-label="Xóa khỏi danh sách yêu thích"
               >
-                <span className="material-symbols-outlined text-[20px]">close</span>
+                <StoreIcon name="close" size="1em" className="inline-block shrink-0 text-[20px]" />
               </button>
             </div>
           ))}
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center py-32 text-center max-w-md mx-auto">
-          <span className="material-symbols-outlined text-slate-200 text-8xl mb-6">favorite</span>
+        <div data-reveal className="flex flex-col items-center justify-center py-32 text-center max-w-md mx-auto">
+          <StoreIcon name="heart" size="1em" className="inline-block shrink-0 text-slate-200 text-8xl mb-6" />
           <h2 className="font-headline-md text-slate-900 mb-4">Danh sách của bạn đang trống</h2>
           <p className="font-body-md text-slate-500 mb-10">Lưu lại những nhạc cụ bạn yêu thích để dễ dàng theo dõi sau này.</p>
           <Link className="px-6 py-3 border border-slate-200 rounded-full font-label-md hover:border-secondary hover:text-secondary transition-all" to="/products">

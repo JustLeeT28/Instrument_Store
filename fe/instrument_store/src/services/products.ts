@@ -64,6 +64,17 @@ function getAuthHeaders() {
   };
 }
 
+export async function fetchProductCards(filters?: URLSearchParams, limit?: number, signal?: AbortSignal): Promise<ProductItem[]> {
+  const params = new URLSearchParams(filters);
+  params.set('view', 'card');
+  params.delete('limit');
+  if (limit) params.set('limit', String(limit));
+  const path = filters?.size ? '/products/search' : '/products';
+  const res = await fetch(`${API_BASE}${path}?${params}`, { signal });
+  if (!res.ok) throw new Error(await readErrorMessage(res));
+  return res.json();
+}
+
 export async function fetchProducts(search?: string): Promise<ProductItem[]> {
   const q = search ? `?search=${encodeURIComponent(search)}` : '';
   const res = await fetch(`${API_BASE}/products${q}`, {

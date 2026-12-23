@@ -1,3 +1,5 @@
+import { StoreIcon, type IconName } from '../components/StoreIcon';
+import { productImageProps } from '../components/productImage';
 import { DeliverySummary } from '../components/DeliverySummary';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -23,7 +25,7 @@ const formatDate = (dateStr: string) => {
   });
 };
 
-const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: string }> = {
+const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: IconName }> = {
   pending_payment: { label: 'Chờ thanh toán', class: 'bg-slate-50 text-slate-700 border-slate-200', icon: 'schedule' },
   preparing: {
     label: 'Chuẩn bị hàng',
@@ -33,7 +35,7 @@ const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: s
   shipping: {
     label: 'Đang vận chuyển',
     class: 'bg-indigo-50 text-indigo-700 border-indigo-100',
-    icon: 'local_shipping',
+    icon: 'truck',
   },
   delivered: {
     label: 'Đã giao hàng',
@@ -43,7 +45,7 @@ const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: s
   cancelled: {
     label: 'Bị huỷ',
     class: 'bg-red-50 text-red-700 border-red-100',
-    icon: 'cancel',
+    icon: 'close',
   },
 };
 
@@ -71,7 +73,7 @@ function ShipmentHistory({ order }: { order: Order }) {
   }
 
   return (
-    <section className="mt-6 rounded-2xl border border-slate-200 p-5">
+    <section data-reveal className="mt-6 rounded-2xl border border-slate-200 p-5">
       <h2 className="font-semibold text-slate-950">Hành trình đơn hàng</h2>
       {(order.shippingCarrier || tracking) && (
         <div className="mt-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
@@ -193,7 +195,7 @@ export const OrderDetailPage = () => {
               to="/orders"
               className="mt-4 inline-flex items-center gap-2 rounded-full border border-slate-900 px-5 py-3 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-900 hover:text-white"
             >
-              <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+              <StoreIcon name="arrow_back" size="1em" className="inline-block shrink-0 text-[18px]" />
               Quay lại lịch sử mua hàng
             </Link>
           </div>
@@ -207,7 +209,7 @@ export const OrderDetailPage = () => {
   return (
     <div className="relative min-h-screen bg-[linear-gradient(180deg,#f7f9fb_0%,#f8fafc_55%,#fdf7f2_100%)] text-slate-900">
       {/* Ambient Background */}
-      <div className="pointer-events-none absolute inset-0 -z-10 opacity-40">
+      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden opacity-40">
         <div className="absolute right-[-8%] top-[-6%] h-[32rem] w-[32rem] rounded-full bg-[#ffdbcc] blur-[120px]" />
         <div className="absolute bottom-[-8%] left-[-10%] h-[28rem] w-[28rem] rounded-full bg-[#dae2fd] blur-[120px]" />
       </div>
@@ -217,9 +219,9 @@ export const OrderDetailPage = () => {
         <div className="mb-10 animate-[fadeIn_0.8s_ease-out_forwards]">
           <nav className="mb-4 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.2em] text-slate-500">
             <Link to="/" className="transition-colors hover:text-amber-700">Trang chủ</Link>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+            <StoreIcon name="chevron_right" size="1em" className="inline-block shrink-0 text-[14px]" />
             <Link to="/orders" className="transition-colors hover:text-amber-700">Lịch sử mua hàng</Link>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+            <StoreIcon name="chevron_right" size="1em" className="inline-block shrink-0 text-[14px]" />
             <span className="text-slate-900">#{order.orderCode}</span>
           </nav>
           <h1 className="font-['Noto_Serif'] text-4xl font-semibold tracking-tight text-slate-950 md:text-5xl">
@@ -241,12 +243,7 @@ export const OrderDetailPage = () => {
                 <span
                   className={`mt-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12px] font-bold uppercase tracking-wider border ${statusCfg.class}`}
                 >
-                  <span
-                    className="material-symbols-outlined text-[16px]"
-                    style={{ fontVariationSettings: "'FILL' 1" }}
-                  >
-                    {statusCfg.icon}
-                  </span>
+                  <StoreIcon name={statusCfg.icon} size="1em" className="inline-block shrink-0 text-[16px]" />
                   {statusCfg.label}
                 </span>
               </div>
@@ -321,7 +318,7 @@ export const OrderDetailPage = () => {
                 <div className="w-20 h-20 rounded-xl bg-white flex items-center justify-center overflow-hidden border border-slate-200/60 flex-shrink-0">
                   <img
                     className="w-full h-full object-cover"
-                    src={item.image ?? fallbackImage}
+                    {...productImageProps(item.image ?? fallbackImage, 'small')}
                     alt={item.productName}
                   />
                 </div>
@@ -350,7 +347,7 @@ export const OrderDetailPage = () => {
             to="/orders"
             className="inline-flex items-center gap-2 rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-700 transition-colors hover:border-amber-300 hover:text-amber-700"
           >
-            <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+            <StoreIcon name="arrow_back" size="1em" className="inline-block shrink-0 text-[18px]" />
             Quay lại lịch sử mua hàng
           </Link>
         </div>

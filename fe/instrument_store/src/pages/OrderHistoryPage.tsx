@@ -1,3 +1,5 @@
+import { StoreIcon, type IconName } from '../components/StoreIcon';
+import { productImageProps } from '../components/productImage';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { confirmPayosPayment, fetchOrders, PAYMENT_LABELS, type Order, type OrderStatus, type PaymentConfirmation } from '../services/orders';
@@ -20,7 +22,7 @@ const formatDate = (dateStr: string) => {
   });
 };
 
-const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: string }> = {
+const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: IconName }> = {
   pending_payment: { label: 'Chờ thanh toán', class: 'bg-slate-50 text-slate-700 border-slate-200', icon: 'schedule' },
   preparing: {
     label: 'Chuẩn bị hàng',
@@ -30,7 +32,7 @@ const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: s
   shipping: {
     label: 'Đang vận chuyển',
     class: 'bg-indigo-50 text-indigo-700 border-indigo-100',
-    icon: 'local_shipping',
+    icon: 'truck',
   },
   delivered: {
     label: 'Đã giao hàng',
@@ -40,7 +42,7 @@ const STATUS_CONFIG: Record<OrderStatus, { label: string; class: string; icon: s
   cancelled: {
     label: 'Bị huỷ',
     class: 'bg-red-50 text-red-700 border-red-100',
-    icon: 'cancel',
+    icon: 'close',
   },
 };
 
@@ -187,7 +189,7 @@ export const OrderHistoryPage = () => {
   return (
     <div className="relative min-h-screen bg-[linear-gradient(180deg,#f7f9fb_0%,#f8fafc_55%,#fdf7f2_100%)] text-slate-900">
       {/* Ambient Background */}
-      <div className="pointer-events-none absolute inset-0 -z-10 opacity-40">
+      <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden opacity-40">
         <div className="absolute right-[-8%] top-[-6%] h-[32rem] w-[32rem] rounded-full bg-[#ffdbcc] blur-[120px]" />
         <div className="absolute bottom-[-8%] left-[-10%] h-[28rem] w-[28rem] rounded-full bg-[#dae2fd] blur-[120px]" />
       </div>
@@ -197,7 +199,7 @@ export const OrderHistoryPage = () => {
         <div className="mb-10 animate-[fadeIn_0.8s_ease-out_forwards]">
           <nav className="mb-4 flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.2em] text-slate-500">
             <Link to="/" className="transition-colors hover:text-amber-700">Trang chủ</Link>
-            <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+            <StoreIcon name="chevron_right" size="1em" className="inline-block shrink-0 text-[14px]" />
             <span className="text-slate-900">Lịch sử mua hàng</span>
           </nav>
           <h1 className="font-['Noto_Serif'] text-4xl font-semibold tracking-tight text-slate-950 md:text-5xl">
@@ -289,12 +291,7 @@ export const OrderHistoryPage = () => {
                         <span
                           className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[12px] font-bold uppercase tracking-wider border ${statusCfg.class}`}
                         >
-                          <span
-                            className="material-symbols-outlined text-[16px]"
-                            style={{ fontVariationSettings: "'FILL' 1" }}
-                          >
-                            {statusCfg.icon}
-                          </span>
+                          <StoreIcon name={statusCfg.icon} size="1em" className="inline-block shrink-0 text-[16px]" />
                           {statusCfg.label}
                         </span>
                       </div>
@@ -340,7 +337,7 @@ export const OrderHistoryPage = () => {
                             <div className="w-16 h-16 rounded-lg bg-white flex items-center justify-center overflow-hidden border border-slate-200/60">
                               <img
                                 className="w-full h-full object-cover"
-                                src={item.image ?? fallbackImage}
+                                {...productImageProps(item.image ?? fallbackImage, 'small')}
                                 alt={item.productName}
                               />
                             </div>
@@ -375,7 +372,7 @@ export const OrderHistoryPage = () => {
                       </div>
                       {(order.status === 'delivered' || order.status === 'cancelled') && (
                         <button className="text-amber-700 text-sm font-bold uppercase tracking-[0.12em] hover:underline underline-offset-4 flex items-center justify-center gap-1">
-                          <span className="material-symbols-outlined text-[18px]">replay</span>
+                          <StoreIcon name="replay" size="1em" className="inline-block shrink-0 text-[18px]" />
                           Mua lại đơn này
                         </button>
                       )}
@@ -397,7 +394,7 @@ export const OrderHistoryPage = () => {
               to="/products"
               className="mt-6 inline-flex items-center gap-2 rounded-full border border-slate-900 px-5 py-3 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-900 hover:text-white"
             >
-              <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+              <StoreIcon name="arrow_back" size="1em" className="inline-block shrink-0 text-[18px]" />
               Tiếp tục mua sắm
             </Link>
           </div>

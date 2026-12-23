@@ -1,3 +1,4 @@
+import { StoreIcon } from '../components/StoreIcon';
 import { Link, useNavigate } from 'react-router-dom';
 import type { FormEvent, ChangeEvent } from 'react';
 import { useState } from 'react';
@@ -344,8 +345,7 @@ export const RegisterPage = () => {
                   }}
                   disabled={isSubmitting}
                 />
-                Tôi đồng ý với các
-                <span className="font-semibold text-amber-600">điều khoản và điều kiện</span>
+                <span>Tôi đồng ý với các <strong className="text-amber-800">điều khoản và điều kiện</strong></span>
               </label>
 
               {/* Submit Button */}
@@ -365,7 +365,7 @@ export const RegisterPage = () => {
                 ) : (
                   <>
                     Tạo tài khoản
-                    <span className="material-symbols-outlined text-base">arrow_forward</span>
+                    <StoreIcon name="arrow" size="1em" className="inline-block shrink-0 text-base" />
                   </>
                 )}
               </button>
@@ -387,7 +387,7 @@ export const RegisterPage = () => {
         </section>
 
         <section className="relative hidden overflow-hidden lg:block">
-          <img
+          <img onError={event => { event.currentTarget.hidden = true; }}
             className="absolute inset-0 h-full w-full object-cover"
             src="https://lh3.googleusercontent.com/aida-public/AB6AXuDW7_Qq28DwFlWqvWIc2eRQDPWJKXBlQjELo5Y1KjrWUIYiHygoYwswqW4YpHvjDow9oeruKeI7uj3RljZf7qrNL9mUmG5wgg8vppI0HWXy-CF20CGDSJTGoEoHTNEj-NT6A8f9QQ1fZRTEcDNxEyn7wZkX7GE6T7EPyxIVNyrVMuGyVMj5__XV71Bq1Xu24o_KLOfC_zDFhxXBvFIfH1hBtdgPmu2AnXhURBe72z6R1eMg-vWGKsZdSmq6qWq7oeLX_RH_1ts5NkmT"
             alt="Xưởng nhạc cụ thủ công của Duy Nguyễn"

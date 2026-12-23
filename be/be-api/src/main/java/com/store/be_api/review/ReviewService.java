@@ -3,6 +3,7 @@ package com.store.be_api.review;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -27,6 +28,13 @@ public class ReviewService {
     private final ReviewRepository reviewRepository;
     private final ProductRepository productRepository;
     private final UserRepository userRepository;
+
+    public Map<UUID, List<ReviewDto>> reviewsByProduct(List<UUID> productIds) {
+        if (productIds.isEmpty()) return Map.of();
+        return reviewRepository.findByProductIdInOrderByCreatedAtDesc(productIds).stream()
+            .map(this::toDto)
+            .collect(Collectors.groupingBy(ReviewDto::getProductId));
+    }
 
     public List<ReviewDto> getProductReviews(UUID productId) {
         return reviewRepository.findByProductIdOrderByCreatedAtDesc(productId).stream()

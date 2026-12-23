@@ -1,3 +1,5 @@
+import { StoreIcon, type IconName } from '../../components/StoreIcon';
+import { productImageProps } from '../../components/productImage';
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import {
   createProduct,
@@ -381,7 +383,7 @@ export function ProductManagement() {
           onClick={handleAddNew}
           className="inline-flex items-center justify-center gap-2 rounded-md bg-slate-950 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-amber-600"
         >
-          <span className="material-symbols-outlined text-[20px]">add</span>
+          <StoreIcon name="add" size="1em" className="inline-block shrink-0 text-[20px]" />
           Thêm sản phẩm
         </button>
       </div>
@@ -397,7 +399,7 @@ export function ProductManagement() {
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid gap-3 lg:grid-cols-[1fr_220px]">
           <div className="relative">
-            <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-slate-400">search</span>
+            <StoreIcon name="search" size="1em" className="inline-block shrink-0 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-slate-400" />
             <input
               value={query}
               onChange={event => setQuery(event.target.value)}
@@ -464,7 +466,7 @@ export function ProductManagement() {
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-4">
                         <img
-                          src={product.image || '/duy-nguyen.png'}
+                          {...productImageProps(product.image || '/duy-nguyen.png', 'small')}
                           alt={product.name}
                           className="h-16 w-16 shrink-0 rounded-lg border border-slate-100 bg-slate-50 object-contain p-1"
                         />
@@ -491,7 +493,7 @@ export function ProductManagement() {
                     </td>
                     <td className="px-5 py-4 text-slate-500">
                       <div className="inline-flex items-center gap-1">
-                        <span className="material-symbols-outlined text-[18px] text-amber-500">star</span>
+                        <StoreIcon name="star" size="1em" className="inline-block shrink-0 text-[18px] text-amber-500" />
                         <span>{product.rating ?? 0}</span>
                         <span className="text-xs text-slate-400">({product.reviewCount ?? 0})</span>
                       </div>
@@ -501,7 +503,7 @@ export function ProductManagement() {
                         onClick={() => handleEdit(product)}
                         className="inline-flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700"
                       >
-                        <span className="material-symbols-outlined text-[18px]">edit</span>
+                        <StoreIcon name="edit" size="1em" className="inline-block shrink-0 text-[18px]" />
                         Sửa
                       </button>
                     </td>
@@ -529,7 +531,7 @@ export function ProductManagement() {
                 )}
               </div>
               <button onClick={() => setEditingProduct(null)} className="rounded-md p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-950">
-                <span className="material-symbols-outlined text-2xl">close</span>
+                <StoreIcon name="close" size="1em" className="inline-block shrink-0 text-2xl" />
               </button>
             </div>
 
@@ -641,7 +643,7 @@ export function ProductManagement() {
 
                 <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <label className="inline-flex cursor-pointer items-center gap-3 rounded-md border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-100">
-                    <span className="material-symbols-outlined text-base">cloud_upload</span>
+                    <StoreIcon name="cloud_upload" size="1em" className="inline-block shrink-0 text-base" />
                     <span>{isUploadingImage ? 'Đang upload...' : 'Tải ảnh từ máy tính'}</span>
                     <input type="file" accept="image/*" multiple onChange={handleImageFilesSelected} className="hidden" />
                   </label>
@@ -669,7 +671,7 @@ export function ProductManagement() {
                           {image.isPrimary ? 'Ảnh chính' : 'Đặt chính'}
                         </button>
                         <button onClick={() => removeImage(index)} className="rounded-md bg-red-50 p-2 text-red-500 transition hover:bg-red-500 hover:text-white">
-                          <span className="material-symbols-outlined text-sm">delete</span>
+                          <StoreIcon name="delete" size="1em" className="inline-block shrink-0 text-sm" />
                         </button>
                       </div>
                     </div>
@@ -681,7 +683,7 @@ export function ProductManagement() {
                 <div className="mb-5 flex items-center justify-between gap-3">
                   <SectionTitle title="Thông số kỹ thuật" />
                   <button onClick={addSpec} className="inline-flex items-center gap-2 rounded-md bg-amber-50 px-4 py-2 text-xs font-bold text-amber-700 transition hover:bg-amber-100">
-                    <span className="material-symbols-outlined text-sm">add_circle</span>
+                    <StoreIcon name="add" size="1em" className="inline-block shrink-0 text-sm" />
                     Thêm thông số
                   </button>
                 </div>
@@ -790,7 +792,7 @@ function IconButton({
   disabled,
   danger,
 }: {
-  icon: string;
+  icon: IconName;
   label: string;
   onClick: () => void;
   disabled?: boolean;
@@ -806,7 +808,7 @@ function IconButton({
         danger ? 'text-slate-400 hover:bg-red-50 hover:text-red-500' : 'text-slate-400 hover:bg-amber-50 hover:text-amber-600'
       }`}
     >
-      <span className="material-symbols-outlined text-lg">{icon}</span>
+      <StoreIcon name={icon} size="1em" className="inline-block shrink-0 text-lg" />
     </button>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StoreIcon } from '../components/StoreIcon';
-import type { ProductItem } from '../services/products';
+import { fetchProductCards } from '../services/products';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ProductCard } from '../components/ProductCard';
 import { Categories } from '../components/Categories';
@@ -44,14 +44,7 @@ export const ProductsPage = () => {
     const controller = new AbortController();
     async function loadProducts() {
         try {
-          const hasParams = searchParams.toString().length > 0;
-          const url = hasParams
-            ? `${API_BASE}/products/search?${searchParams.toString()}`
-            : `${API_BASE}/products`;
-
-          const resp = await fetch(url, { signal: controller.signal });
-          if (!resp.ok) throw new Error('Failed to load products');
-          const data: ProductItem[] = await resp.json();
+          const data = await fetchProductCards(searchParams, undefined, controller.signal);
 
           setProducts(data.map((p) => ({
             id: p.id,
@@ -134,11 +127,17 @@ export const ProductsPage = () => {
       : productBrands;
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen">
+      <header className="page-banner">
+        <div className="store-wrap">
+          <Link to="/">Trang chủ</Link><span aria-hidden="true"> / </span>Cửa hàng
+          <h1>Khám phá nhạc cụ</h1>
+        </div>
+      </header>
       <main className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-16 py-5 sm:py-8 lg:py-12">
         <div className="flex flex-col lg:flex-row gap-4 lg:gap-8">
           {/* Sidebar Filters */}
-          <aside className="w-full lg:w-72 flex-shrink-0">
+          <aside className="catalog-filters w-full lg:w-72 flex-shrink-0">
             <button className="flex min-h-12 w-full items-center justify-between rounded-xl border border-stone-300 px-4 font-semibold lg:hidden"
               aria-expanded={filtersOpen} aria-controls="shop-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
               <span className="flex items-center gap-2"><StoreIcon name="filter" size={19} />Bộ lọc sản phẩm</span>
@@ -273,7 +272,7 @@ export const ProductsPage = () => {
           <section className="min-w-0 flex-1">
             {(searchParams.get('search') || searchParams.get('category')) &&
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-left">
-                <h1 className="m-0 break-words font-noto-serif text-2xl font-semibold [overflow-wrap:anywhere]">{searchParams.get('search') ? 'Tìm kiếm “' + searchParams.get('search') + '”' : searchParams.getAll('category').join(', ')}</h1>
+                <h2 className="m-0 break-words font-noto-serif text-2xl font-semibold [overflow-wrap:anywhere]">{searchParams.get('search') ? 'Tìm kiếm “' + searchParams.get('search') + '”' : searchParams.getAll('category').join(', ')}</h2>
                 <Link className="text-sm font-semibold text-orange-800 underline" to="/products">Xem tất cả</Link>
               </div>}
             {/* Sort Bar */}
@@ -286,19 +285,25 @@ export const ProductsPage = () => {
                   onChange={(e) => applyFiltersAndSort(e.target.value)}
                   className="min-w-0 max-w-[60%] sm:max-w-none bg-transparent border-none text-sm text-slate-900 focus:ring-0 cursor-pointer"
                 >
-                  <option value="popular">Phổ biến</option>
+                  <option value="popular">Mới nhất</option>
                   <option value="price-asc">Giá: Thấp đến Cao</option>
                   <option value="price-desc">Giá: Cao đến Thấp</option>
                 </select>
               </div>
             </div>
 
-            {loadState !== 'done' || !products.length ? (
-              <p className="py-12 text-stone-600" role="status">
-                {loadState === 'loading' ? 'Đang tải sản phẩm…' : loadState === 'error' ? 'Không thể tải sản phẩm.' : 'Chưa có sản phẩm phù hợp. Hãy thử từ khóa hoặc bộ lọc khác.'}
+            {loadState === 'loading' ? (
+              <div className="catalog-loading" role="status" aria-label="Đang tải sản phẩm">
+                {Array.from({ length: 6 }, (_, i) => <div key={i} />)}
+              </div>
+            ) : loadState === 'error' || !products.length ? (
+              <p className="catalog-message" role="status">
+                {loadState === 'error' ? 'Không thể tải sản phẩm.' : 'Chưa có sản phẩm phù hợp. Hãy thử từ khóa hoặc bộ lọc khác.'}
+                {loadState === 'error' ? <button onClick={() => window.location.reload()}>Thử lại</button>
+                  : <Link to="/products">Xóa bộ lọc</Link>}
               </p>
             ) : null}
-            <div className="grid grid-cols-2 2xl:grid-cols-3 gap-x-4 gap-y-8 md:gap-8">
+            <div className="grid grid-cols-2 xl:grid-cols-3 gap-x-4 gap-y-8 md:gap-8">
               {products.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}

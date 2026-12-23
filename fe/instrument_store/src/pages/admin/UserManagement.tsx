@@ -1,3 +1,4 @@
+import { StoreIcon } from '../../components/StoreIcon';
 import { useEffect, useMemo, useState } from 'react';
 import {
   fetchAdminUsers,
@@ -151,7 +152,7 @@ export function UserManagement() {
       <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid gap-3 lg:grid-cols-[1fr_180px_180px]">
           <div className="relative">
-            <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-slate-400">search</span>
+            <StoreIcon name="search" size="1em" className="inline-block shrink-0 pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-slate-400" />
             <input
               value={query}
               onChange={event => setQuery(event.target.value)}
@@ -263,7 +264,7 @@ export function UserManagement() {
                             : 'border border-emerald-200 bg-white text-emerald-700 hover:bg-emerald-50'
                         }`}
                       >
-                        <span className="material-symbols-outlined text-[18px]">{user.status ? 'lock' : 'lock_open'}</span>
+                        <StoreIcon name={user.status ? 'lock' : 'lock_open'} size="1em" className="inline-block shrink-0 text-[18px]" />
                         {isSaving ? 'Đang lưu...' : user.status ? 'Khóa' : 'Mở khóa'}
                       </button>
                     </td>

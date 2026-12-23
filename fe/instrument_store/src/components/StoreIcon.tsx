@@ -1,4 +1,25 @@
 const paths = {
+  expand: 'M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5',
+  play_arrow: 'M6 3v18l15-9z',
+  star: 'm12 2 3 6.4 7 1-5 5 1.2 7-6.2-3.3-6.2 3.3 1.2-7-5-5 7-1z',
+  chevron_right: 'm9 6 6 6-6 6',
+  arrow_back: 'M21 12H3l7-7m-7 7 7 7',
+  arrow_upward: 'M12 21V3l-7 7m7-7 7 7',
+  arrow_downward: 'M12 3v18l-7-7m7 7 7-7',
+  check: 'm4 12 5 5L20 6',
+  add: 'M4 12h16M12 4v16',
+  remove: 'M4 12h16',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
+  lock_open: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0M12 14v3',
+  schedule: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6v6l4 2',
+  hourglass_empty: 'M6 3h12v4l-5 5 5 5v4H6v-4l5-5-5-5z',
+  check_circle: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0Zm-15 0 3 3 7-7',
+  replay: 'M4 5v6h6M4 11a8 8 0 1 1 2 7',
+  edit: 'm15 5 4 4M4 16 17 3l4 4L8 20l-5 1z',
+  delete: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7',
+  cloud_upload: 'M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8M12 21V10l-4 4m4-4 4 4',
+  auto_awesome: 'm10 4 2 7 6 2-6 2-2 7-2-7-6-2 6-2zM19 2v6m-3-3h6',
+
   bell: 'M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8Zm-8 11a2.5 2.5 0 0 0 4 0M12 2v1',
   music: 'M9 17V6l11-3v12M9 9l11-3M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0Zm11-2a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',
   calendar: 'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2',
@@ -20,7 +41,14 @@ const paths = {
   filter: 'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm6 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z',
 };
 
-export function StoreIcon({ name, size = 22 }: { name: keyof typeof paths; size?: number }) {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+export type IconName = keyof typeof paths;
+
+export function StoreIcon({ name, size = 22, className, filled }: {
+  name: IconName;
+  size?: number | string;
+  className?: string;
+  filled?: boolean;
+}) {
+  return <svg className={className} aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill={filled || name === 'star' ? 'currentColor' : 'none'} stroke="currentColor"
     strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }

@@ -18,20 +18,21 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { AdminDashboard, CategoryManagement, OrderManagement, ProductManagement, RevenueDashboard, UserManagement, VoucherManagement } from './pages';
 import { CancellationManagement } from './pages/admin/CancellationManagement';
 import './App.css';
+import { PageMotion } from './components/PageMotion';
 
 function AppContent() {
   const location = useLocation();
   const navigation = useNavigationType();
   useEffect(() => {
-    if (navigation !== 'POP' && !location.hash) window.scrollTo(0, 0);
+    if (navigation !== 'POP' && !location.hash) window.scrollTo({ top: 0, behavior: 'instant' });
   }, [navigation, location.pathname, location.search, location.hash]);
 
   const hideShell = ['/login', '/register'].includes(location.pathname);
 
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="site-shell flex flex-col min-h-screen">
       {!hideShell && <Header />}
-      <main className="min-w-0 flex-1">
+      <div className="site-page min-w-0 flex-1" data-page={location.pathname.split('/')[1] || 'home'}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/courses" element={<Courses />} />
@@ -65,7 +66,8 @@ function AppContent() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
         </Routes>
-      </main>
+      </div>
+      <PageMotion />
       {!hideShell && <Footer />}
     </div>
   );

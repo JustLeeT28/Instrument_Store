@@ -1,11 +1,10 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StoreIcon } from '../components/StoreIcon';
-import type { ProductItem } from '../services/products';
+import { fetchProductCards } from '../services/products';
 import './HomePage.css';
 import { academy, type Teacher } from '../services/academy';
 import { Link } from 'react-router-dom';
 import { ProductCard } from '../components/ProductCard';
-import { API_BASE } from '../services/api';
 import type { Product } from '../components/ProductCard';
 
 import { PLACEHOLDER_IMAGE } from '../components/productImage';
@@ -19,6 +18,7 @@ const storeBenefits = [
 ];
 
 export const HomePage = () => {
+  const [featuredLoading, setFeaturedLoading] = useState(true);
   const [featuredProducts, setFeaturedProducts] = useState<Product[]>([]);
 
   const [teachers,setTeachers] = useState<Teacher[]>([]);
@@ -75,9 +75,7 @@ export const HomePage = () => {
 
     const loadFeaturedProducts = async () => {
       try {
-        const response = await fetch(`${API_BASE}/products`);
-        if (!response.ok) throw new Error('Failed to load featured products');
-        const data: ProductItem[] = await response.json();
+        const data = await fetchProductCards(undefined, 4);
 
         const products = data.slice(0, 4).map((p) => ({
           id: p.id,
@@ -94,6 +92,8 @@ export const HomePage = () => {
         if (mounted) setFeaturedProducts(products);
       } catch (error) {
         console.error('Featured products fetch error:', error);
+      } finally {
+        if (mounted) setFeaturedLoading(false);
       }
     };
 
@@ -105,7 +105,7 @@ export const HomePage = () => {
   return (
     <div ref={page} className="store-home min-h-screen bg-white w-full">
       <section className="store-intro" aria-labelledby="store-title">
-        <img alt="" fetchPriority="high" src="https://images.unsplash.com/photo-1510915361894-db8b60106cb1?auto=format&fit=crop&w=1800&q=85" />
+        <img onError={event => { event.currentTarget.hidden = true; }} alt="" fetchPriority="high" src="https://images.unsplash.com/photo-1510915361894-db8b60106cb1?auto=format&fit=crop&w=1800&q=85" />
         <div className="store-wrap">
           <div className="store-kicker">Cửa hàng nhạc cụ</div>
           <h1 id="store-title">Tìm nhạc cụ phù hợp<br />cho <em>cách bạn chơi.</em></h1>
@@ -148,12 +148,14 @@ export const HomePage = () => {
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 md:gap-8">
+          ) : featuredLoading ? (
+            <div className="catalog-loading home-loading" role="status" aria-label="Đang tải nhạc cụ">
               {Array.from({ length: 4 }).map((_, index) => (
-                <div key={index} className="aspect-[3/4] animate-pulse bg-slate-200" />
+                <div key={index} className="rounded-2xl" />
               ))}
             </div>
+          ) : (
+            <p className="catalog-message">Chưa có nhạc cụ nổi bật để hiển thị.<Link to="/products">Xem cửa hàng</Link></p>
           )}
         </div>
       </section>
@@ -169,13 +171,13 @@ export const HomePage = () => {
       <section className="py-16 md:py-20 overflow-hidden bg-white">
         <div className="container mx-auto px-4 sm:px-6 lg:px-16">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center">
-            <div className="store-photo relative">
-              <img
+            <div className="store-photo relative h-[420px] md:h-[520px] lg:h-[600px]">
+              <img onError={event => { event.currentTarget.hidden = true; }}
                 alt="Bộ sưu tập nhạc cụ được trưng bày trong cửa hàng"
-                className="w-full h-[420px] md:h-[520px] lg:h-[600px] object-cover shadow-2xl"
+                className="w-full h-full object-cover shadow-2xl"
                 src="https://images.unsplash.com/photo-1525201548942-d8732f6617a0?auto=format&fit=crop&w=1400&q=85"
               />
-              <div className="store-reveal absolute -bottom-6 md:-bottom-10 right-4 md:-right-10 bg-white p-6 md:p-12 max-w-xs border border-slate-200 shadow-lg">
+              <div className="store-reveal absolute -bottom-6 md:-bottom-10 right-4 left-4 sm:left-auto md:-right-10 bg-white p-6 md:p-12 max-w-xs border border-slate-200 shadow-lg">
                 <p className="text-2xl italic text-slate-900 leading-tight mb-4">
                   "Một nhạc cụ phù hợp giúp việc luyện tập và biểu diễn trở nên tự nhiên hơn."
                 </p>
@@ -232,9 +234,9 @@ export const HomePage = () => {
         </div>
       </section>}
 
-      <section className="py-16 md:py-20 bg-slate-100 border-y border-slate-300">
+      <section className="home-contact py-16 md:py-20 border-y">
         <div className="store-sequence container mx-auto px-4 sm:px-6 lg:px-16 text-center max-w-4xl">
-          <span className="material-symbols-outlined text-4xl text-amber-600 mb-6 inline-block">auto_awesome</span>
+          <StoreIcon name="auto_awesome" size="1em" className="inline-block shrink-0 text-4xl text-amber-600 mb-6" />
           <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-6">Nhận thông tin sản phẩm mới</h2>
           <p className="text-base md:text-lg text-slate-700 mb-8 leading-relaxed">
             Theo dõi các mẫu nhạc cụ mới, chương trình ưu đãi và gợi ý chọn sản phẩm từ cửa hàng.
