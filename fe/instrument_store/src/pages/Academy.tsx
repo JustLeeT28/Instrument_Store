@@ -1,5 +1,5 @@
 import { downloadCalendar, inVietnam, lessonTime, monthlySchedule, weekDays, monthGrid, shiftMonth } from '../services/calendar';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { academy, dayLabel, type Course, type Enrollment, type Lesson, type Teacher, type Room, type Plan } from '../services/academy';
 import { isAuthenticated } from '../services/auth';
@@ -458,9 +458,9 @@ function DirectoryForm({editor,plan,close,saved}:{
       saved();
     });
   }
-  return <form className="ac-editor" onSubmit={submit}>
+  return <form className="ac-editor" aria-busy={busy} onSubmit={submit}>
     {editor.type==='register' ? <>
-      <h2>Thêm học viên vào lớp</h2>
+      <h2 id="ac-editor-title">Thêm học viên vào lớp</h2>
       <label>Email tài khoản học viên<input type="email" name="email" required maxLength={254}/></label>
       <label>Khóa học<select name="courseId" required defaultValue="">
         <option value="" disabled>Chọn khóa đang mở</option>
@@ -469,7 +469,7 @@ function DirectoryForm({editor,plan,close,saved}:{
       <label>Giờ rảnh học viên đề xuất<textarea required maxLength={400} name="availability"/></label>
     </> : <>
       {editor.type==='teacher' ? <>
-        <h2>{teacher?'Sửa hồ sơ giáo viên':'Thêm giáo viên'}</h2>
+        <h2 id="ac-editor-title">{teacher?'Sửa hồ sơ giáo viên':'Thêm giáo viên'}</h2>
         <div className="ac-fields">
           <label>Họ tên hiển thị<input name="name" required maxLength={100} defaultValue={teacher?.name}/></label>
           <label>Chuyên môn<input name="specialty" required={published} maxLength={160} placeholder="Guitar, Piano…" defaultValue={teacher?.specialty}/></label>
@@ -480,7 +480,7 @@ function DirectoryForm({editor,plan,close,saved}:{
         <label>Giới thiệu<textarea name="bio" maxLength={1200} defaultValue={teacher?.bio}/></label>
         <label><input type="checkbox" checked={published} disabled={!active} onChange={e=>setPublished(e.target.checked)}/> Hiển thị hồ sơ trên trang chủ</label>
       </> : <>
-        <h2>{room?'Sửa phòng học':'Thêm phòng học'}</h2>
+        <h2 id="ac-editor-title">{room?'Sửa phòng học':'Thêm phòng học'}</h2>
         <label>Tên phòng<input name="name" required maxLength={100} defaultValue={room?.name}/></label>
         <label>Sức chứa (người)<input type="number" name="capacity" required min="1" defaultValue={room?.capacity ?? ''}/></label>
       </>}
@@ -528,9 +528,9 @@ function EditorForm({editor,close,saved,plan}:{plan:Plan;editor:Editor;close:()=
       saved();
     });
   }
-  return <form className="ac-editor" onSubmit={submit}>
+  return <form className="ac-editor" aria-busy={busy} onSubmit={submit}>
     {editor.type==='course' ? <>
-      <h2>{course?'Sửa khóa học':'Thêm khóa học'}</h2>
+      <h2 id="ac-editor-title">{course?'Sửa khóa học':'Thêm khóa học'}</h2>
       <label>Tên khóa học<input autoFocus name="title" required maxLength={100} defaultValue={course?.title}/></label>
       <label>Nội dung<textarea name="description" required maxLength={800} defaultValue={course?.description}/></label>
       <label><input type="checkbox" name="accepting" defaultChecked={course?.accepting ?? true}/> Mở đăng ký</label>
@@ -566,18 +566,30 @@ function EditorForm({editor,close,saved,plan}:{plan:Plan;editor:Editor;close:()=
   </form>;
 }
 
-function LessonDay({plan,date,today,sessions,preferred,close,saved,register}:{
-  plan:Plan; date:string; today:string; sessions:Lesson[]; preferred?:string;
-  close:()=>void; saved:()=>void; register:()=>void
-}) {
+function AcademyDialog({children,close,labelId}:{children:ReactNode;close:()=>void;labelId:string}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const startedOutside = useRef(false);
   useEffect(()=>{
     const el = dialog.current!;
     el.showModal();
     return ()=>el.close();
   },[]);
-  return <dialog ref={dialog} className="ac-day-dialog" aria-labelledby="lesson-date"
-    onCancel={event=>{event.preventDefault(); if (!dialog.current?.querySelector('button.ac-primary:disabled')) close();}}>
+  function dismiss() {
+    if (!dialog.current?.querySelector('form[aria-busy="true"]')) close();
+  }
+  return <dialog ref={dialog} className="ac-day-dialog" aria-labelledby={labelId}
+    onCancel={event=>{event.preventDefault();dismiss();}}
+    onPointerDown={event=>{startedOutside.current=event.target===event.currentTarget;}}
+    onClick={event=>{if (startedOutside.current && event.target===event.currentTarget) dismiss();}}>
+    <div className="ac-dialog-body">{children}</div>
+  </dialog>;
+}
+
+function LessonDay({plan,date,today,sessions,preferred,close,saved,register}:{
+  plan:Plan; date:string; today:string; sessions:Lesson[]; preferred?:string;
+  close:()=>void; saved:()=>void; register:()=>void
+}) {
+  return <AcademyDialog close={close} labelId="lesson-date">
     <small>{date<today?'Lịch học':'Xếp lịch học'}</small>
     <h2 id="lesson-date">{dayLabel(date+'T00:00')}</h2>
     {sessions.map(l=>{
@@ -595,7 +607,7 @@ function LessonDay({plan,date,today,sessions,preferred,close,saved,register}:{
       <button className="ac-primary" onClick={register}>+ Thêm học viên vào lớp</button>
       <button onClick={close}>Quay lại</button>
     </> : <EditorForm plan={plan} editor={{type:'day',date,preferred}} close={close} saved={saved}/>}
-  </dialog>;
+  </AcademyDialog>;
 }
 
 function LessonMonth({plan,today,month,setMonth,date,setDate,preferred,register,saved}:{
@@ -662,15 +674,19 @@ export function AcademyAdmin() {
   const upcoming = new Set(plan.lessons.filter(l=>!l.cancelled && lessonTime(l.end)>now).map(l=>l.enrollmentId));
   const entries = plan.enrollments.filter(e=>[student(e),title(plan,e)].join(' ').toLowerCase().includes(filter))
     .sort((a,b)=>Number(upcoming.has(a.id))-Number(upcoming.has(b.id)));
+  const adding = editor && (editor.type==='register' || (editor.type==='course' && !editor.course)
+    || (editor.type==='teacher' && !editor.teacher) || (editor.type==='room' && !editor.room));
+  const closeEditor = ()=>setEditor(undefined);
+  const form = editor && <>
+      {editor.type==='lesson' && <h3>{title(plan,editor.entry)}</h3>}
+      {editor.type==='lesson' || editor.type==='course'
+        ? <EditorForm editor={editor} plan={plan} close={closeEditor} saved={saved}/>
+        : <DirectoryForm editor={editor} plan={plan} close={closeEditor} saved={saved}/>}
+  </>;
   return <div className="academy ac-admin">
     <h1>Khóa học &amp; lịch học</h1>
     {status}
-    {editor ? <>
-      {editor.type==='lesson' && <h3>{title(plan,editor.entry)}</h3>}
-      {editor.type==='lesson' || editor.type==='course'
-        ? <EditorForm editor={editor} plan={plan} close={()=>setEditor(undefined)} saved={saved}/>
-        : <DirectoryForm editor={editor} plan={plan} close={()=>setEditor(undefined)} saved={saved}/>}
-    </> : <>
+    {editor && !adding ? form : <>
       <div className="ac-line">
         <div className="ac-tabs">{['Học viên','Lịch học','Danh sách buổi học','Đổi lịch','Khóa học','Giáo viên','Phòng học'].map(t=>
           <button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setSearch('');setNotice('');setPreferred(undefined);}}>{t}
@@ -729,6 +745,7 @@ export function AcademyAdmin() {
           }
         }
       }}/>}
+      {adding && <AcademyDialog close={closeEditor} labelId="ac-editor-title">{form}</AcademyDialog>}
     </>}
   </div>;
 }
