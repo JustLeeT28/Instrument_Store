@@ -672,7 +672,7 @@ export function AcademyAdmin() {
         : <DirectoryForm editor={editor} plan={plan} close={()=>setEditor(undefined)} saved={saved}/>}
     </> : <>
       <div className="ac-line">
-        <div className="ac-tabs">{['Lịch học','Học viên','Danh sách buổi học','Đổi lịch','Khóa học','Giáo viên','Phòng học'].map(t=>
+        <div className="ac-tabs">{['Học viên','Lịch học','Danh sách buổi học','Đổi lịch','Khóa học','Giáo viên','Phòng học'].map(t=>
           <button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setSearch('');setNotice('');setPreferred(undefined);}}>{t}
             {t==='Đổi lịch' && ' ('+(plan.changes ?? []).filter(c=>changeStatus(c,now)==='PENDING').length+')'}
           </button>)}</div>
