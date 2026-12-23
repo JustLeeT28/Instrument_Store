@@ -50,6 +50,9 @@
 .ac-row p {margin:0;font-size:14px}
 .ac-grow {flex:1 1 210px}
 .ac-admin {padding:0}
+.ac-clock {min-width:0;margin:14px 0;font-size:14px;font-weight:650}
+.ac-clock>div {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:4px;margin-top:6px}
+.academy .ac-clock select {margin:0;text-align:center;padding-inline:4px}
 .ac-month-bar .ac-tabs {gap:4px}
 .ac-month-bar button[aria-label] {font-size:26px;line-height:1;width:44px}
 .ac-month-bar h2 {font-size:22px;margin:0;min-width:148px;text-align:center}
@@ -81,7 +84,7 @@
 .ac-day-dialog h2 {margin:6px 0 16px}
 .ac-day-dialog .ac-editor {padding:0;border:0}
 .ac-day-dialog .ac-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
-.ac-day-dialog .ac-fields label {margin:6px 0 14px}
+.ac-day-dialog .ac-fields :is(label,.ac-clock) {margin:6px 0 14px}
 .ac-day-session {display:flex;gap:12px;font-size:13px;background:#faf4ec;padding:10px;border-radius:10px;margin-bottom:6px}
 .ac-day-session strong {white-space:nowrap}
 @media(max-width:1150px) {
@@ -95,7 +98,7 @@
   .ac-month-bar .ac-tabs button {padding:4px;width:auto}
   .ac-month-bar .ac-tabs button[aria-label] {width:32px}
   .ac-day-dialog .ac-fields {gap:0 10px}
-  .ac-day-dialog .ac-fields label {font-size:12px;display:flex;flex-direction:column;justify-content:flex-end}
+  .ac-day-dialog .ac-fields :is(label,.ac-clock) {font-size:12px;display:flex;flex-direction:column;justify-content:flex-end}
   .ac-day-dialog .ac-fields select,.ac-day-dialog .ac-fields input:not([type=checkbox]) {min-width:0;padding-inline:6px}
   .ac-admin>.ac-line {gap:4px;margin-top:12px}
   .ac-admin>.ac-line button {padding-inline:6px;font-size:12px}

@@ -185,6 +185,29 @@ function changeTime(value:string) {
   return value.slice(11,16)+' · '+dayLabel(value);
 }
 
+const minutes = Array.from({length:60},(_,i)=>String(i).padStart(2,'0'));
+const hours = minutes.slice(0,24);
+
+function LessonClock({start}:{start?:string}) {
+  return <div className="ac-clock" role="group" aria-label="Giờ bắt đầu theo giờ Việt Nam">
+    <span>Bắt đầu (giờ Việt Nam)</span>
+    <div>
+      <select name="hour" aria-label="Giờ" required defaultValue={start?.slice(11,13) ?? ''}>
+        <option disabled value="">Giờ</option>
+        {hours.map(h=><option key={h}>{h}</option>)}
+      </select>
+      <b aria-hidden="true">:</b>
+      <select name="minute" aria-label="Phút" required defaultValue={start?.slice(14,16) ?? '00'}>
+        {minutes.map(m=><option key={m}>{m}</option>)}
+      </select>
+    </div>
+  </div>;
+}
+
+function lessonStart(fields:FormData, date=fields.get('date')) {
+  return date+'T'+fields.get('hour')+':'+fields.get('minute');
+}
+
 function ProposalForm({lesson,refresh}:{lesson:Lesson;refresh:()=>void}) {
   const [open,setOpen] = useState(false);
   const {busy,run,warning} = useAction();
@@ -194,16 +217,15 @@ function ProposalForm({lesson,refresh}:{lesson:Lesson;refresh:()=>void}) {
     const fields = new FormData(event.currentTarget);
     run(async ()=>{
       await academy('/academy/lessons/'+lesson.id+'/changes','POST',{
-        original:lesson.start, proposed:fields.get('proposed'), reason:fields.get('reason')
+        original:lesson.start, proposed:lessonStart(fields), reason:fields.get('reason')
       });
       setOpen(false);
       refresh();
     });
   }}>
     <p>Lịch cũ vẫn có hiệu lực đến khi được duyệt. Giáo viên, phòng và thời lượng giữ nguyên.</p>
-    <label>Giờ bắt đầu mới (giờ Việt Nam)
-      <input type="datetime-local" name="proposed" required autoFocus/>
-    </label>
+    <label>Ngày học mới<input type="date" name="date" required autoFocus/></label>
+    <LessonClock/>
     <label>Lý do xin đổi
       <textarea name="reason" maxLength={400} required placeholder="Ví dụ, trùng giờ thi ở trường"/>
     </label>
@@ -499,7 +521,7 @@ function EditorForm({editor,close,saved,plan}:{plan:Plan;editor:Editor;close:()=
       } else {
         const suffix = original ? '/'+original.id+'/makeup' : lesson ? '/'+lesson.id : '';
         await academy('/admin/academy/lessons'+suffix,lesson?'PUT':'POST',{
-          enrollmentId:entry?.id,start:editor.type==='day' ? editor.date+'T'+fields.get('start') : fields.get('start'),minutes:Number(fields.get('minutes')),
+          enrollmentId:entry?.id,start:lessonStart(fields,editor.type==='day' ? editor.date : undefined),minutes:Number(fields.get('minutes')),
           weeks:source ? 1 : Number(fields.get('weeks')),teacherId:Number(fields.get('teacherId')),roomId:Number(fields.get('roomId'))
         });
       }
@@ -524,7 +546,8 @@ function EditorForm({editor,close,saved,plan}:{plan:Plan;editor:Editor;close:()=
       {(!teachers.length || !rooms.length) &&
         <p role="alert">Hãy thêm giáo viên và phòng đang hoạt động ở mục Giáo viên và Phòng học trước khi xếp lịch.</p>}
       <div className="ac-fields">
-        <label>Bắt đầu (giờ Việt Nam)<input type={editor.type==='day'?'time':'datetime-local'} name="start" required defaultValue={lesson?.start.slice(0,16)}/></label>
+        {editor.type!=='day' && <label>Ngày học<input type="date" name="date" required defaultValue={lesson?.start.slice(0,10)}/></label>}
+        <LessonClock start={lesson?.start}/>
         <label>Thời lượng (phút)<input type="number" name="minutes" min="15" max="240" required defaultValue={duration}/></label>
         <label>Giáo viên<select required name="teacherId" defaultValue={teachers.find(t=>t.id===source?.teacherId)?.id ?? (teachers.length===1?teachers[0].id:'')}>
           <option value="" disabled>Chọn giáo viên</option>
